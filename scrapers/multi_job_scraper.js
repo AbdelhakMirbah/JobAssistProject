@@ -4,6 +4,9 @@ import dotenv from 'dotenv';
 import puppeteer from 'puppeteer';
 import { scrapeJobs } from 'ts-jobspy';
 import { renderCvHtml, renderCoverLetterHtml } from '../scripts/render_html.js';
+import { fetchAllMoroccanBoardJobs } from './moroccan_scrapers.js';
+import { initDB, isProcessed, markProcessed } from '../src/jobCache.js';
+import { extractJSON, validateAiResponse } from '../src/aiUtils.js';
 
 dotenv.config();
 
@@ -12,26 +15,14 @@ const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 const FIREBASE_DB_URL = process.env.FIREBASE_DATABASE_URL;
 
-const PROCESSED_JOBS_FILE = path.resolve(process.cwd(), 'data/processed_jobs.json');
 const PROFILE_FILE = path.resolve(process.cwd(), 'data/master_profile.json');
 
 // ─── AI Engine Configuration (Gemini Cloud or Local Ollama) ────────────────
-const AI_PROVIDER = process.env.AI_PROVIDER || 'gemini'; // 'gemini' | 'ollama'
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
+const AI_PROVIDER = process.env.AI_PROVIDER || 'ollama'; // 'ollama' | 'gemini'
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 const OLLAMA_HOST = process.env.OLLAMA_HOST || 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'mistral';
 
-function loadProcessedJobs() {
-  if (fs.existsSync(PROCESSED_JOBS_FILE)) {
-    try { return JSON.parse(fs.readFileSync(PROCESSED_JOBS_FILE, 'utf8')); }
-    catch { return {}; }
-  }
-  return {};
-}
-
-function saveProcessedJobs(data) {
-  fs.writeFileSync(PROCESSED_JOBS_FILE, JSON.stringify(data, null, 2), 'utf8');
-}
 
 /**
  * Fetches targeted tech jobs using ts-jobspy (Indeed / LinkedIn scraper)
@@ -132,7 +123,23 @@ export async function fetchTargetTechJobs() {
     }
   }
 
-  console.log(`📋 Found ${allJobs.length} matching software & data job postings.`);
+  console.log(`📋 JobSpy/Arbeitnow: ${allJobs.length} matching job postings found.`);
+
+  // ── Moroccan job boards (Rekrute, Emploi.ma, Bayt) ──────────────────────
+  console.log('\n🌍 Scraping Moroccan job boards (Rekrute, Emploi.ma, Bayt)...');
+  try {
+    const moroccanJobs = await fetchAllMoroccanBoardJobs();
+    for (const job of moroccanJobs) {
+      if (seenUrls.has(job.job_url)) continue;
+      seenUrls.add(job.job_url);
+      allJobs.push(job);
+    }
+    console.log(`📋 Moroccan boards added ${moroccanJobs.length} additional offer(s).`);
+  } catch (err) {
+    console.warn('   ⚠️ Moroccan boards error:', err.message);
+  }
+
+  console.log(`\n📊 Total unique offers: ${allJobs.length} jobs across all sources.`);
   return allJobs;
 }
 
@@ -234,7 +241,7 @@ async function callOllama(prompt) {
   const data = await res.json();
   const text = data.response;
   if (!text) throw new Error('Empty response body from Ollama');
-  return JSON.parse(text);
+  return extractJSON(text);
 }
 
 /**
@@ -258,7 +265,7 @@ async function callAi(prompt) {
 /**
  * Scores job fit and tailors CV + Cover Letter with AI (Gemini or Ollama).
  */
-async function tailorJob(job, profile) {
+export async function tailorJob(job, profile) {
   console.log(`\n🤖 [AI:${AI_PROVIDER}] Analyzing "${job.job_title}" @ "${job.company_name}"...`);
 
   // Detect language from job description to write the letter in the right language
@@ -335,7 +342,7 @@ REQUIRED JSON SCHEMA:
 /**
  * Renders strict 1-page PDF for CV and 1-page PDF for cover letter using Puppeteer.
  */
-async function renderPdfs(profile, aiData, job, browser) {
+export async function renderPdfs(profile, aiData, job, browser) {
   const safeCompany = job.company_name.replace(/[^a-zA-Z0-9]/g, '_').replace(/__+/g, '_');
   const outputDir = path.resolve(process.cwd(), 'output');
   if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
@@ -388,7 +395,7 @@ async function renderPdfs(profile, aiData, job, browser) {
 /**
  * Sends a Telegram notification with inline keyboard + both PDF attachments.
  */
-async function sendTelegramAlert(job, aiData, cvPdfPath, letterPdfPath) {
+export async function sendTelegramAlert(job, aiData, cvPdfPath, letterPdfPath) {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) {
     console.warn('   ⚠️ Telegram not configured, skipping notification.');
     return;
@@ -415,44 +422,69 @@ async function sendTelegramAlert(job, aiData, cvPdfPath, letterPdfPath) {
   };
 
   // 1. Send summary message
-  await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: TELEGRAM_CHAT_ID,
-      text: caption,
-      parse_mode: 'Markdown',
-      reply_markup: inlineKeyboard
-    })
-  });
+  try {
+    const resMsg = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: TELEGRAM_CHAT_ID,
+        text: caption,
+        parse_mode: 'Markdown',
+        reply_markup: inlineKeyboard
+      })
+    });
+    const jsonMsg = await resMsg.json();
+    if (!jsonMsg.ok) {
+      console.warn('   ⚠️ Telegram Markdown parse notice, retrying as plain text...');
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: TELEGRAM_CHAT_ID,
+          text: caption.replace(/[*_`\[\]]/g, ''),
+          reply_markup: inlineKeyboard
+        })
+      });
+    }
+  } catch (msgErr) {
+    console.warn('   ⚠️ Telegram sendMessage error:', msgErr.message);
+  }
 
   // 2. Send CV PDF
-  const cvBuffer = fs.readFileSync(cvPdfPath);
-  const formDataCv = new FormData();
-  formDataCv.append('chat_id', TELEGRAM_CHAT_ID);
-  formDataCv.append('caption', `📄 CV Adapté — ${job.job_title} @ ${job.company_name}`);
-  formDataCv.append('document', new Blob([cvBuffer], { type: 'application/pdf' }), path.basename(cvPdfPath));
-  await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument`, {
-    method: 'POST',
-    body: formDataCv
-  });
+  try {
+    const cvBuffer = fs.readFileSync(cvPdfPath);
+    const formDataCv = new FormData();
+    formDataCv.append('chat_id', TELEGRAM_CHAT_ID);
+    formDataCv.append('caption', `📄 CV Adapté — ${job.job_title} @ ${job.company_name}`);
+    formDataCv.append('document', new Blob([cvBuffer], { type: 'application/pdf' }), path.basename(cvPdfPath));
+    await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument`, {
+      method: 'POST',
+      body: formDataCv
+    });
+  } catch (cvErr) {
+    console.warn('   ⚠️ Telegram send CV PDF error:', cvErr.message);
+  }
 
   // 3. Send Cover Letter PDF
-  const letterBuffer = fs.readFileSync(letterPdfPath);
-  const formDataLetter = new FormData();
-  formDataLetter.append('chat_id', TELEGRAM_CHAT_ID);
-  formDataLetter.append('caption', `✉️ Lettre de Motivation — ${job.job_title} @ ${job.company_name}`);
-  formDataLetter.append('document', new Blob([letterBuffer], { type: 'application/pdf' }), path.basename(letterPdfPath));
-  await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument`, {
-    method: 'POST',
-    body: formDataLetter
-  });
+  try {
+    const letterBuffer = fs.readFileSync(letterPdfPath);
+    const formDataLetter = new FormData();
+    formDataLetter.append('chat_id', TELEGRAM_CHAT_ID);
+    formDataLetter.append('caption', `✉️ Lettre de Motivation — ${job.job_title} @ ${job.company_name}`);
+    formDataLetter.append('document', new Blob([letterBuffer], { type: 'application/pdf' }), path.basename(letterPdfPath));
+    await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument`, {
+      method: 'POST',
+      body: formDataLetter
+    });
+  } catch (letterErr) {
+    console.warn('   ⚠️ Telegram send Cover Letter PDF error:', letterErr.message);
+  }
 }
 
 /**
  * Saves the processed application record to Firebase Realtime DB.
  */
-async function saveToFirebase(job, aiData) {
+export async function saveToFirebase(job, aiData) {
   if (!FIREBASE_DB_URL) return;
   try {
     const cleanId = job.id.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -499,11 +531,13 @@ export async function scrapeAndProcessJobs(options = {}) {
     process.exit(1);
   }
 
+  // ── Initialise SQLite job cache (migrates from JSON on first run) ──────────
+  initDB();
+
   const profile = JSON.parse(fs.readFileSync(PROFILE_FILE, 'utf8'));
-  const processed = loadProcessedJobs();
 
   const jobs = await fetchTargetTechJobs();
-  const newJobs = jobs.filter(j => !processed[j.id]);
+  const newJobs = jobs.filter(j => !isProcessed(j.id));
   console.log(`✨ ${newJobs.length} unprocessed jobs available.\n`);
 
   if (newJobs.length === 0) {
@@ -524,18 +558,38 @@ export async function scrapeAndProcessJobs(options = {}) {
 
     try {
       // Step 1 — AI scoring & tailoring
-      const aiData = await tailorJob(job, profile);
-      const score = aiData.fit_score ?? 0;
+      let aiData = await tailorJob(job, profile);
+
+      // Safety: validate AI response has required fields
+      const { valid, missing } = validateAiResponse(aiData || {});
+      if (!aiData || !valid) {
+        const msg = `AI response missing required fields: ${missing.join(', ')}`;
+        console.warn(`   ⚠️ ${msg}`);
+        // Alert via Telegram and skip this job
+        if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+          await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: TELEGRAM_CHAT_ID,
+              text: `⚠️ AI parse failed for: ${job.job_title} @ ${job.company_name}\n${msg}`
+            })
+          }).catch(() => {});
+        }
+        markProcessed(job.id, { title: job.job_title, company: job.company_name, fit_score: -1, status: 'ERROR', error: msg });
+        continue;
+      }
+
+      const score = Number(aiData.fit_score) || 0;
       console.log(`   📊 Fit Score: ${score}%`);
 
       // Always record the job as processed (even if below threshold)
-      processed[job.id] = {
+      markProcessed(job.id, {
         title: job.job_title,
         company: job.company_name,
         fit_score: score,
-        processed_at: new Date().toISOString()
-      };
-      saveProcessedJobs(processed);
+        status: score >= minScore ? 'PROCESSED' : 'SKIPPED'
+      });
 
       if (score < minScore) {
         console.log(`   ⚠️ Score (${score}%) < ${minScore}%. Skipped.\n`);
@@ -559,14 +613,13 @@ export async function scrapeAndProcessJobs(options = {}) {
     } catch (err) {
       console.error(`   ❌ Failed on "${job.job_title}" @ ${job.company_name}: ${err.message}\n`);
       // Still mark as processed so we don't retry broken jobs on next run
-      processed[job.id] = {
+      markProcessed(job.id, {
         title: job.job_title,
         company: job.company_name,
         fit_score: -1,
-        error: err.message,
-        processed_at: new Date().toISOString()
-      };
-      saveProcessedJobs(processed);
+        status: 'ERROR',
+        error: err.message
+      });
     }
 
     // Polite delay between jobs to avoid Gemini rate limits
