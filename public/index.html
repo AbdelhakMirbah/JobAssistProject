@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Job Assistant AI — Control Center</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body class="dark-theme">
+  <!-- Top Navigation Bar -->
+  <header class="navbar">
+    <div class="nav-brand">
+      <div class="brand-logo">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">JobAssistant AI</h1>
+        <span class="brand-subtitle">ATS Pipeline & Document Tailoring</span>
+      </div>
+    </div>
+
+    <div class="nav-status-group">
+      <div class="status-pill" id="pillAi" title="AI Model Status">
+        <span class="dot dot-green"></span>
+        <span class="pill-label">AI: <strong id="lblAiModel">Ollama (mistral)</strong></span>
+      </div>
+      <div class="status-pill" id="pillTelegram" title="Telegram Bot">
+        <span class="dot dot-green"></span>
+        <span class="pill-label">Telegram</span>
+      </div>
+      <div class="status-pill" id="pillFirebase" title="Firebase Realtime Database">
+        <span class="dot dot-green"></span>
+        <span class="pill-label">Firebase</span>
+      </div>
+      <div class="status-pill run-badge" id="pillRunStatus">
+        <span class="dot dot-gray" id="runStatusDot"></span>
+        <span id="runStatusText">Idle</span>
+      </div>
+    </div>
+
+    <div class="nav-actions">
+      <button class="btn btn-secondary btn-icon" id="btnThemeToggle" title="Toggle Dark/Light Mode">
+        <span id="themeIcon">☀️</span>
+      </button>
+      <button class="btn btn-primary" id="btnQuickRun">
+        <span>⚡ Quick Run</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Metrics Banner -->
+  <section class="metrics-grid">
+    <div class="metric-card">
+      <div class="metric-icon bg-indigo">📊</div>
+      <div class="metric-info">
+        <span class="metric-label">Processed Jobs</span>
+        <h3 class="metric-val" id="valTotalJobs">0</h3>
+      </div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon bg-emerald">🎯</div>
+      <div class="metric-info">
+        <span class="metric-label">High Matches (≥60%)</span>
+        <h3 class="metric-val" id="valMatchedJobs">0</h3>
+      </div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon bg-amber">📄</div>
+      <div class="metric-info">
+        <span class="metric-label">PDF Documents</span>
+        <h3 class="metric-val" id="valPdfCount">0</h3>
+      </div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-icon bg-cyan">📍</div>
+      <div class="metric-info">
+        <span class="metric-label">Target Market</span>
+        <h3 class="metric-val text-sm" id="valMarket">Morocco / Remote</h3>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Navigation Tabs -->
+  <nav class="tabs-nav">
+    <button class="tab-btn active" data-tab="tabRunner">
+      <span>🚀</span> Automation Runner
+    </button>
+    <button class="tab-btn" data-tab="tabJobs">
+      <span>💼</span> Applications Tracker (<span id="tabJobsCount">0</span>)
+    </button>
+    <button class="tab-btn" data-tab="tabTailor">
+      <span>🎯</span> Tailor On-Demand
+    </button>
+    <button class="tab-btn" data-tab="tabProfile">
+      <span>👤</span> Master Profile
+    </button>
+    <button class="tab-btn" data-tab="tabSettings">
+      <span>⚙️</span> Settings & Diagnostics
+    </button>
+  </nav>
+
+  <!-- Tab Contents -->
+  <main class="tabs-container">
+
+    <!-- ── TAB 1: Automation Runner ── -->
+    <section class="tab-pane active" id="tabRunner">
+      <div class="runner-layout">
+        <!-- Runner Controls Card -->
+        <div class="card runner-controls-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Pipeline Controller</h2>
+              <p class="card-desc">Execute the full automated cycle: Scraping → AI Fit Scoring → PDF Generation → Telegram Push.</p>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="form-row">
+              <div class="form-group flex-1">
+                <label for="inputMaxJobs" class="form-label">
+                  Max Jobs to Process: <strong id="lblMaxJobsVal" class="text-accent">3</strong>
+                </label>
+                <input type="range" id="inputMaxJobs" min="1" max="10" value="3" class="range-slider">
+                <div class="range-marks">
+                  <span>1</span><span>3</span><span>5</span><span>7</span><span>10</span>
+                </div>
+              </div>
+
+              <div class="form-group flex-1">
+                <label for="inputMinScore" class="form-label">
+                  Minimum Score Threshold: <strong id="lblMinScoreVal" class="text-accent">60%</strong>
+                </label>
+                <input type="range" id="inputMinScore" min="40" max="90" step="5" value="60" class="range-slider">
+                <div class="range-marks">
+                  <span>40%</span><span>50%</span><span>60%</span><span>75%</span><span>90%</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="search-tags-box">
+              <label class="form-label">Active Target Roles:</label>
+              <div class="tags-container" id="runnerTagsList">
+                <span class="tag">Junior Software Engineer</span>
+                <span class="tag">Software Engineer</span>
+                <span class="tag">Junior Data Engineer</span>
+                <span class="tag">Développeur Full Stack</span>
+              </div>
+            </div>
+
+            <div class="runner-actions">
+              <button class="btn btn-primary btn-lg" id="btnStartPipeline">
+                <span class="btn-icon-symbol">▶️</span> Launch Job Assistant
+              </button>
+              <button class="btn btn-danger btn-lg hidden" id="btnStopPipeline">
+                <span class="btn-icon-symbol">🛑</span> Stop Runner
+              </button>
+              <button class="btn btn-secondary" id="btnClearLogs">
+                Clear Terminal
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Terminal Output Window -->
+        <div class="card terminal-card">
+          <div class="terminal-header">
+            <div class="terminal-dots">
+              <span class="dot dot-red"></span>
+              <span class="dot dot-yellow"></span>
+              <span class="dot dot-green"></span>
+            </div>
+            <div class="terminal-title">Live Pipeline Terminal (run_job_assistant.sh)</div>
+            <div class="terminal-controls">
+              <label class="autoscroll-toggle">
+                <input type="checkbox" id="chkAutoScroll" checked> Auto-scroll
+              </label>
+            </div>
+          </div>
+          <div class="terminal-body" id="terminalOutput">
+            <div class="terminal-welcome">
+              [System Ready] Click "Launch Job Assistant" to start scraping and tailoring jobs.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── TAB 2: Applications Tracker ── -->
+    <section class="tab-pane" id="tabJobs">
+      <div class="card">
+        <div class="card-header tracker-header">
+          <div>
+            <h2 class="card-title">Processed Applications</h2>
+            <p class="card-desc">Review all scraped job offers, ATS fit scores, and generated PDF documents.</p>
+          </div>
+          <div class="tracker-filters">
+            <input type="text" id="inputJobSearch" class="input-search" placeholder="Search title or company...">
+            <div class="filter-btn-group">
+              <button class="btn btn-filter active" data-filter="all">All</button>
+              <button class="btn btn-filter" data-filter="matched">Matched (≥60%)</button>
+              <button class="btn btn-filter" data-filter="skipped">Skipped</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-body">
+          <div class="jobs-grid" id="jobsGrid">
+            <div class="loading-spinner">Loading applications...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── TAB 3: Tailor On-Demand ── -->
+    <section class="tab-pane" id="tabTailor">
+      <div class="tailor-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">⚡ Instant Custom Tailoring</h2>
+              <p class="card-desc">Found an interesting job offer on LinkedIn or a company careers page? Paste it here to generate an ATS-tailored CV and cover letter in seconds.</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <form id="formCustomTailor">
+              <div class="form-row">
+                <div class="form-group flex-1">
+                  <label class="form-label">Job Title *</label>
+                  <input type="text" id="customJobTitle" class="input-text" placeholder="e.g. Full Stack Developer" required>
+                </div>
+                <div class="form-group flex-1">
+                  <label class="form-label">Company Name *</label>
+                  <input type="text" id="customCompany" class="input-text" placeholder="e.g. OCP Solutions" required>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group flex-1">
+                  <label class="form-label">Location</label>
+                  <input type="text" id="customLocation" class="input-text" placeholder="e.g. Casablanca, Morocco" value="Morocco">
+                </div>
+                <div class="form-group flex-1">
+                  <label class="form-label">Job URL (optional)</label>
+                  <input type="url" id="customJobUrl" class="input-text" placeholder="https://linkedin.com/jobs/...">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Job Description *</label>
+                <textarea id="customJobDesc" class="textarea" rows="8" placeholder="Paste the full job posting requirements and details here..." required></textarea>
+              </div>
+
+              <div class="form-group checkbox-group">
+                <label>
+                  <input type="checkbox" id="customSendTelegram" checked> Send PDFs & push notification to my Telegram
+                </label>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-lg" id="btnCustomSubmit">
+                🚀 Generate Tailored Application
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Single Job Result Card -->
+        <div class="card" id="cardCustomResult">
+          <div class="card-header">
+            <h3 class="card-title">Tailoring Results</h3>
+            <span class="badge" id="badgeResultScore">Awaiting input</span>
+          </div>
+          <div class="card-body" id="customResultBody">
+            <div class="empty-state">
+              <div class="empty-icon">📄</div>
+              <p>Fill out the job posting form and click generate to review match analysis and download your customized PDFs.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── TAB 4: Master Profile ── -->
+    <section class="tab-pane" id="tabProfile">
+      <div class="card">
+        <div class="card-header tracker-header">
+          <div>
+            <h2 class="card-title">Master Profile & CV Configuration</h2>
+            <p class="card-desc">Your foundational experiences, education, and skills loaded by Gemini to generate tailored CVs.</p>
+          </div>
+          <div class="profile-header-actions">
+            <button class="btn btn-secondary" id="btnPreviewDocuments">
+              👁️ Preview Current CV & Letter
+            </button>
+            <button class="btn btn-primary" id="btnSaveProfile">
+              💾 Save Profile Changes
+            </button>
+          </div>
+        </div>
+
+        <div class="card-body">
+          <form id="formProfile">
+            <h3 class="section-title">Personal Details</h3>
+            <div class="form-row">
+              <div class="form-group flex-1">
+                <label class="form-label">Full Name</label>
+                <input type="text" id="profName" class="input-text">
+              </div>
+              <div class="form-group flex-1">
+                <label class="form-label">Headline / Title</label>
+                <input type="text" id="profHeadline" class="input-text">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group flex-1">
+                <label class="form-label">Email</label>
+                <input type="email" id="profEmail" class="input-text">
+              </div>
+              <div class="form-group flex-1">
+                <label class="form-label">Phone</label>
+                <input type="text" id="profPhone" class="input-text">
+              </div>
+              <div class="form-group flex-1">
+                <label class="form-label">Location</label>
+                <input type="text" id="profLocation" class="input-text">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group flex-1">
+                <label class="form-label">LinkedIn URL</label>
+                <input type="text" id="profLinkedIn" class="input-text">
+              </div>
+              <div class="form-group flex-1">
+                <label class="form-label">GitHub URL</label>
+                <input type="text" id="profGitHub" class="input-text">
+              </div>
+            </div>
+
+            <h3 class="section-title mt-4">Professional Summaries</h3>
+            <div class="form-row">
+              <div class="form-group flex-1">
+                <label class="form-label">Summary (French)</label>
+                <textarea id="profSummaryFr" class="textarea" rows="3"></textarea>
+              </div>
+              <div class="form-group flex-1">
+                <label class="form-label">Summary (English)</label>
+                <textarea id="profSummaryEn" class="textarea" rows="3"></textarea>
+              </div>
+            </div>
+
+            <h3 class="section-title mt-4">Raw Profile JSON (Advanced)</h3>
+            <div class="form-group">
+              <textarea id="profRawJson" class="textarea code-font" rows="12"></textarea>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── TAB 5: Settings & Diagnostics ── -->
+    <section class="tab-pane" id="tabSettings">
+      <div class="settings-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">AI & Search Settings</h2>
+              <p class="card-desc">Configure your models, search parameters, and targets.</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <form id="formSettings">
+              <div class="form-group">
+                <label class="form-label">AI Engine Provider</label>
+                <select id="cfgAiProvider" class="select-input">
+                  <option value="gemini">Google Gemini (Recommended Cloud AI)</option>
+                  <option value="ollama">Local Ollama (Offline Mistral)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Gemini Model</label>
+                <select id="cfgGeminiModel" class="select-input">
+                  <option value="gemini-3.5-flash">gemini-3.5-flash (Verified, Fast & Stable)</option>
+                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Ultra Fast)</option>
+                  <option value="gemini-3.8-flash">gemini-3.8-flash (Latest Model)</option>
+                  <option value="gemini-3.7-flash">gemini-3.7-flash</option>
+                  <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Job Search Keywords (comma-separated)</label>
+                <textarea id="cfgSearchTerms" class="textarea" rows="3"></textarea>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group flex-1">
+                  <label class="form-label">Search Location</label>
+                  <input type="text" id="cfgLocation" class="input-text">
+                </div>
+                <div class="form-group flex-1">
+                  <label class="form-label">Search Country</label>
+                  <input type="text" id="cfgCountry" class="input-text">
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary" id="btnSaveConfig">
+                Save Settings
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Connection Diagnostics</h2>
+              <p class="card-desc">Verify your credentials and external integration channels.</p>
+            </div>
+          </div>
+          <div class="card-body diag-list">
+            <div class="diag-item">
+              <div class="diag-header">
+                <div>
+                  <strong>Local Ollama Service</strong>
+                  <div class="text-muted text-sm" id="diagOllamaStatus">Status: Ready to test</div>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btnTestOllama">Test Ollama</button>
+              </div>
+            </div>
+
+            <div class="diag-item">
+              <div class="diag-header">
+                <div>
+                  <strong>Google Gemini API</strong>
+                  <div class="text-muted text-sm" id="diagGeminiStatus">Status: Ready to test</div>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btnTestGemini">Test Connection</button>
+              </div>
+            </div>
+
+            <div class="diag-item">
+              <div class="diag-header">
+                <div>
+                  <strong>Telegram Bot & Push Alerts</strong>
+                  <div class="text-muted text-sm" id="diagTelegramStatus">Status: Ready to test</div>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btnTestTelegram">Send Test Ping</button>
+              </div>
+            </div>
+
+            <div class="diag-item">
+              <div class="diag-header">
+                <div>
+                  <strong>Local Gotenberg & n8n</strong>
+                  <div class="text-muted text-sm">Port 5678 (n8n) & Port 3000 (Gotenberg)</div>
+                </div>
+                <a href="http://localhost:5678" target="_blank" class="btn btn-secondary btn-sm">Open n8n UI</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- PDF Preview Modal -->
+  <div class="modal-overlay hidden" id="pdfModal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <h3 class="modal-title" id="pdfModalTitle">Document Preview</h3>
+        <div class="modal-actions">
+          <a href="#" target="_blank" class="btn btn-secondary btn-sm" id="btnModalOpenTab">
+            Open in New Tab ↗
+          </a>
+          <a href="#" download class="btn btn-primary btn-sm" id="btnModalDownload">
+            Download PDF
+          </a>
+          <button class="btn-close" id="btnModalClose">&times;</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <iframe id="pdfFrame" src="about:blank"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

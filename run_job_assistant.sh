@@ -20,20 +20,29 @@ MIN_SCORE="${2:-60}"
 
 mkdir -p "$LOG_DIR"
 
-# ── Load .env to read AI_PROVIDER ────────────────────────────────────────────
-if [ -f "$SCRIPT_DIR/.env" ]; then
-  set -o allexport
-  source "$SCRIPT_DIR/.env"
-  set +o allexport
-fi
+# ── Read specific keys safely from .env (handles unquoted values with spaces) ─
+read_env_var() {
+  local key="$1"
+  local default="${2:-}"
+  if [ -f "$SCRIPT_DIR/.env" ]; then
+    local val
+    val=$(grep -E "^[[:space:]]*${key}=" "$SCRIPT_DIR/.env" | tail -n 1 | cut -d'=' -f2- | sed -E 's/^[[:space:]]*["'\'']?(.*)["'\'']?[[:space:]]*$/\1/' | tr -d '\r')
+    echo "${val:-$default}"
+  else
+    echo "$default"
+  fi
+}
 
-AI_PROVIDER="${AI_PROVIDER:-ollama}"
+AI_PROVIDER="$(read_env_var AI_PROVIDER ollama)"
+OLLAMA_HOST="$(read_env_var OLLAMA_HOST http://localhost:11434)"
+TELEGRAM_BOT_TOKEN="$(read_env_var TELEGRAM_BOT_TOKEN)"
+TELEGRAM_CHAT_ID="$(read_env_var TELEGRAM_CHAT_ID)"
 
 # ── Ollama health check (skipped if using Gemini) ────────────────────────────
 if [ "$AI_PROVIDER" = "ollama" ]; then
-  if ! curl -sf http://localhost:11434/api/tags > /dev/null 2>&1; then
+  if ! curl -sf "${OLLAMA_HOST}/api/tags" > /dev/null 2>&1; then
     TIMESTAMP="$(date '+%Y-%m-%d %H:%M:%S')"
-    MSG="⚠️ JobAssistant skipped run at ${TIMESTAMP}: Ollama is not running on localhost:11434. Start it with: ollama serve"
+    MSG="⚠️ JobAssistant skipped run at ${TIMESTAMP}: Ollama is not running on ${OLLAMA_HOST}. Start it with: ollama serve"
     echo "[$TIMESTAMP] ERROR: Ollama not running. Skipping run." | tee -a "$LOG_FILE"
     # Send Telegram alert if credentials are available
     if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then

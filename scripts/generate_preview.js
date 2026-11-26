@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { renderCvHtml, renderCoverLetterHtml } from './render_html.js';
 
-async function generatePreview() {
+export async function generatePreview() {
   const profilePath = path.resolve(process.cwd(), 'data/master_profile.json');
   if (!fs.existsSync(profilePath)) {
     console.error('❌ data/master_profile.json not found.');
@@ -76,4 +76,6 @@ async function generatePreview() {
   }
 }
 
-generatePreview();
+if (process.argv[1] && process.argv[1].endsWith('generate_preview.js')) {
+  generatePreview();
+}

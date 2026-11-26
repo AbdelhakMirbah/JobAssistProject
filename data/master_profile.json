@@ -9,10 +9,20 @@
     "github": "https://github.com/abdelhakmirbah",
     "portfolio": "https://abdelhakmirbah.github.io/Portfolio",
     "languages": [
-      { "name": "Arabe / Arabic", "level": "Langue maternelle / Native" },
-      { "name": "Français / French", "level": "Courant, professionnel / Fluent, professional" },
-      { "name": "Anglais / English", "level": "Intermédiaire, technique / Intermediate, technical" }
-    ]
+      {
+        "name": "Arabe / Arabic",
+        "level": "Langue maternelle / Native"
+      },
+      {
+        "name": "Français / French",
+        "level": "Courant, professionnel / Fluent, professional"
+      },
+      {
+        "name": "Anglais / English",
+        "level": "Intermédiaire, technique / Intermediate, technical"
+      }
+    ],
+    "name": "Abdelhak Mirbah"
   },
   "summary": {
     "fr": "Ingénieur d'État en Informatique et Réseaux (Génie Logiciel) de l'EMSI, orienté Data Engineering et Développement Logiciel. Passionné par la conception de solutions informatiques de bout en bout : pipelines de données (ETL Pentaho, Kafka), architectures microservices (Spring Boot, Flask), cloud & conteneurs (Docker, OCI DevOps Certified) et reporting décisionnel (Power BI, SQL). Expérience prouvée à travers 3 stages (dont PFE chez LEONI WS), des projets IA concrets et du freelance.",
@@ -161,28 +171,48 @@
     {
       "name": "AI-Powered Fraud Detection",
       "date": "Déc. 2025",
-      "tech_stack": ["Spring Boot", "Apache Kafka", "ONNX", "Java"],
+      "tech_stack": [
+        "Spring Boot",
+        "Apache Kafka",
+        "ONNX",
+        "Java"
+      ],
       "description": "Pipeline temps réel de streaming et détection de fraudes bancaires couplant Apache Kafka et un modèle d'IA (ONNX) pour une inférence ultra-faible latence.",
       "description_en": "Real-time stream processing and fraud detection pipeline integrating Apache Kafka and an ONNX AI model for ultra-low latency inference."
     },
     {
       "name": "Job Assist AI",
       "date": "2025 - 2026",
-      "tech_stack": ["Python", "n8n", "LLM APIs", "SQLite / Firebase", "Puppeteer"],
+      "tech_stack": [
+        "Python",
+        "n8n",
+        "LLM APIs",
+        "SQLite / Firebase",
+        "Puppeteer"
+      ],
       "description": "Assistant automatisé de candidature personnalisant les CVs et lettres de motivation selon l'offre et générant les documents ATS en temps réel.",
       "description_en": "Automated job application assistant tailoring resumes and cover letters to job specs with real-time ATS document generation."
     },
     {
       "name": "Smart Irrigation IoT & AI",
       "date": "Juin 2024",
-      "tech_stack": ["Android", "Java", "IoT Data", "IA adaptative"],
+      "tech_stack": [
+        "Android",
+        "Java",
+        "IoT Data",
+        "IA adaptative"
+      ],
       "description": "Application mobile Android de recommandations d'irrigation intelligente basée sur des flux météo temps réel et un modèle d'IA adaptatif.",
       "description_en": "Android app providing real-time smart irrigation recommendations combining live weather feeds and an adaptive soil/crop AI model."
     },
     {
       "name": "Flutter Deep Learning App",
       "date": "2024",
-      "tech_stack": ["Flutter", "Dart", "TensorFlow Lite"],
+      "tech_stack": [
+        "Flutter",
+        "Dart",
+        "TensorFlow Lite"
+      ],
       "description": "Application mobile cross-platform embarquant un modèle Deep Learning pour inférence on-device temps réel sans connexion cloud.",
       "description_en": "Cross-platform mobile app embedding a TensorFlow Lite deep learning model for real-time, on-device offline inference."
     }

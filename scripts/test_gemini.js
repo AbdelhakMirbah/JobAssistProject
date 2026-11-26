@@ -8,7 +8,7 @@ if (!apiKey || apiKey === 'your_gemini_api_key_here') {
   process.exit(1);
 }
 
-const modelName = process.env.GEMINI_MODEL || 'gemini-3-flash-preview';
+const modelName = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
 
 async function testGemini() {
   console.log(`🔄 Testing Google Gemini API with model ${modelName}...`);
