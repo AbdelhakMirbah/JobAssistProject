@@ -1,6 +1,6 @@
 # Secrets and Environment
 .env
-credentials/serviceAccountKey.json
+credentials/
 serviceAccountKey.json
 
 # Local n8n data
