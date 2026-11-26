@@ -1,4 +1,9 @@
 """
+# EXPERIMENTAL PATH — See docs/ADR-001-dual-pipeline.md
+# This pipeline is kept for research and SMTP-based workflows.
+# For production use, run: ./run_job_assistant.sh (Node.js path)
+# ────────────────────────────────────────────────────────────────────────────
+
 pipeline.py — JobAssist Full Automation Pipeline
 ────────────────────────────────────────────────────────────────────────────────
 End-to-end automation:
