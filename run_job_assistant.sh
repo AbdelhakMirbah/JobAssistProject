@@ -20,8 +20,36 @@ MIN_SCORE="${2:-60}"
 
 mkdir -p "$LOG_DIR"
 
+# ── Load .env to read AI_PROVIDER ────────────────────────────────────────────
+if [ -f "$SCRIPT_DIR/.env" ]; then
+  set -o allexport
+  source "$SCRIPT_DIR/.env"
+  set +o allexport
+fi
+
+AI_PROVIDER="${AI_PROVIDER:-ollama}"
+
+# ── Ollama health check (skipped if using Gemini) ────────────────────────────
+if [ "$AI_PROVIDER" = "ollama" ]; then
+  if ! curl -sf http://localhost:11434/api/tags > /dev/null 2>&1; then
+    TIMESTAMP="$(date '+%Y-%m-%d %H:%M:%S')"
+    MSG="⚠️ JobAssistant skipped run at ${TIMESTAMP}: Ollama is not running on localhost:11434. Start it with: ollama serve"
+    echo "[$TIMESTAMP] ERROR: Ollama not running. Skipping run." | tee -a "$LOG_FILE"
+    # Send Telegram alert if credentials are available
+    if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
+      curl -s "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+        --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+        --data-urlencode "text=${MSG}" \
+        > /dev/null 2>&1 || true
+    fi
+    exit 1
+  fi
+  echo "✅ Ollama is running."
+fi
+
 echo "=============================="
 echo " Job Assistant  — $(date)"
+echo " AI Provider : $AI_PROVIDER"
 echo " Max jobs  : $MAX_JOBS"
 echo " Min score : $MIN_SCORE%"
 echo "=============================="
