@@ -4,15 +4,22 @@
   "description": "AI Job Assistant — Gemini + Firebase + Telegram. Scrapes jobs, tailors CV & cover letter, sends PDFs.",
   "type": "module",
   "scripts": {
+    "start": "node server.js",
+    "ui": "node server.js",
     "scrape-jobs": "node scrapers/multi_job_scraper.js",
     "scrape-jobs:5": "node scrapers/multi_job_scraper.js 5 60",
     "generate-preview": "node scripts/generate_preview.js",
     "test-gemini": "node scripts/test_gemini.js",
     "test-ollama": "node scripts/test_ollama.js",
     "test-firebase": "node scripts/test_firebase.js",
-    "get-chat-id": "node scripts/get_chat_id.js"
+    "test-cache": "node scripts/test_cache.js",
+    "test-ai-utils": "node scripts/test_ai_utils.js",
+    "get-chat-id": "node scripts/get_chat_id.js",
+    "migrate-cache": "node -e \"import('./src/jobCache.js').then(m => { m.initDB(); console.log('Migration complete.'); })\"",
+    "install-hooks": "bash scripts/install_hooks.sh"
   },
   "dependencies": {
+    "better-sqlite3": "^13.2.0",
     "dotenv": "^16.4.7",
     "firebase-admin": "^13.1.0",
     "puppeteer": "^24.4.0",
