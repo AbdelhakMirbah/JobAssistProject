@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "ui": "node server.js",
+    "stop": "bash stop_all.sh",
     "scrape-jobs": "node scrapers/multi_job_scraper.js",
     "scrape-jobs:5": "node scrapers/multi_job_scraper.js 5 60",
     "generate-preview": "node scripts/generate_preview.js",
