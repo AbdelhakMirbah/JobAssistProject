@@ -7,6 +7,7 @@ import { renderCvHtml, renderCoverLetterHtml } from '../scripts/render_html.js';
 import { fetchAllMoroccanBoardJobs } from './moroccan_scrapers.js';
 import { initDB, isProcessed, markProcessed } from '../src/jobCache.js';
 import { extractJSON, validateAiResponse } from '../src/aiUtils.js';
+import { fetchLinkedInJobsForAllTerms, checkAgentReachStatus } from './agent_reach_scraper.js';
 
 dotenv.config();
 
@@ -137,6 +138,30 @@ export async function fetchTargetTechJobs() {
     console.log(`📋 Moroccan boards added ${moroccanJobs.length} additional offer(s).`);
   } catch (err) {
     console.warn('   ⚠️ Moroccan boards error:', err.message);
+  }
+
+  // ── Agent Reach: LinkedIn scraping ──────────────────────────────────────────
+  console.log('\n🔗 Scraping LinkedIn via Agent Reach...');
+  try {
+    const { fetchLinkedInJobsForAllTerms, checkAgentReachStatus } = await import('./agent_reach_scraper.js');
+    const arStatus = await checkAgentReachStatus();
+    if (!arStatus.installed) {
+      console.log(`   ⚠️ Agent Reach not installed (${arStatus.error || 'binary not found'}). Skipping LinkedIn.`);
+    } else {
+      const linkedinJobs = await fetchLinkedInJobsForAllTerms(customTerms, targetLocation, 5);
+      let linkedinNew = 0;
+      for (const job of linkedinJobs) {
+        if (!job.job_url || seenUrls.has(job.job_url)) continue;
+        const titleLower = job.job_title.toLowerCase();
+        if (excludeKeywords.some(kw => titleLower.includes(kw))) continue;
+        seenUrls.add(job.job_url);
+        allJobs.push(job);
+        linkedinNew++;
+      }
+      console.log(`📋 Agent Reach LinkedIn: ${linkedinNew} new offer(s) added.`);
+    }
+  } catch (err) {
+    console.warn(`   ⚠️ Agent Reach LinkedIn error: ${err.message}`);
   }
 
   console.log(`\n📊 Total unique offers: ${allJobs.length} jobs across all sources.`);
