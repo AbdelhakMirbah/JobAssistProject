@@ -24,3 +24,5 @@ logs/
 
 # Processed jobs cache (personal data, regenerated at runtime)
 data/processed_jobs.json
+data/processed_jobs.json.bak
+data/job_cache.db*

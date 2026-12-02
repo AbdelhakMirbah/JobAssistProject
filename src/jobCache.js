@@ -167,3 +167,12 @@ export function getAllProcessed() {
     ORDER BY processed_at DESC
   `).all();
 }
+
+/**
+ * Deletes a job record by ID (primarily used for test cleanup).
+ * @param {string} jobId
+ */
+export function removeProcessed(jobId) {
+  const db = getDb();
+  db.prepare('DELETE FROM processed_jobs WHERE job_id = ?').run(jobId);
+}

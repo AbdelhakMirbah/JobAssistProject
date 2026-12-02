@@ -15,6 +15,7 @@
     "test-firebase": "node scripts/test_firebase.js",
     "test-cache": "node scripts/test_cache.js",
     "test-ai-utils": "node scripts/test_ai_utils.js",
+    "test-agent-reach": "node scripts/test_agent_reach.js",
     "get-chat-id": "node scripts/get_chat_id.js",
     "migrate-cache": "node -e \"import('./src/jobCache.js').then(m => { m.initDB(); console.log('Migration complete.'); })\"",
     "install-hooks": "bash scripts/install_hooks.sh"

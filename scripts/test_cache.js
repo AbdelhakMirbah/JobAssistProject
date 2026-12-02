@@ -3,7 +3,7 @@
  * Quick smoke test for the SQLite job cache (src/jobCache.js).
  * Run: node scripts/test_cache.js
  */
-import { initDB, isProcessed, markProcessed, getAllProcessed } from '../src/jobCache.js';
+import { initDB, isProcessed, markProcessed, getAllProcessed, removeProcessed } from '../src/jobCache.js';
 
 let passed = 0;
 let failed = 0;
@@ -49,6 +49,11 @@ assert('getAllProcessed includes our test job', all.some(r => r.job_id === testI
 const errId = `test_error_${Date.now()}`;
 markProcessed(errId, { title: 'Bad Job', company: 'Corp', fit_score: -1, status: 'ERROR', error: 'AI parse failed' });
 assert('Error-status job is marked processed', isProcessed(errId));
+
+// 7. Cleanup test records so production DB stays clean
+removeProcessed(testId);
+removeProcessed(errId);
+assert('Test records cleaned up from cache', !isProcessed(testId) && !isProcessed(errId));
 
 console.log(`\n📊 Results: ${passed} passed, ${failed} failed\n`);
 if (failed > 0) process.exit(1);

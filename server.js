@@ -7,15 +7,16 @@ import dotenv from 'dotenv';
 import puppeteer from 'puppeteer';
 import { tailorJob, renderPdfs, sendTelegramAlert, saveToFirebase } from './scrapers/multi_job_scraper.js';
 import { generatePreview } from './scripts/generate_preview.js';
+import { initDB, getAllProcessed, markProcessed } from './src/jobCache.js';
 
 dotenv.config();
+initDB();
 
 const __dirname = path.resolve();
 const PORT = process.env.PORT || 3333;
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const OUTPUT_DIR = path.join(__dirname, 'output');
 const DATA_DIR = path.join(__dirname, 'data');
-const PROCESSED_JOBS_FILE = path.join(DATA_DIR, 'processed_jobs.json');
 const PROFILE_FILE = path.join(DATA_DIR, 'master_profile.json');
 const ENV_FILE = path.join(__dirname, '.env');
 
@@ -224,13 +225,13 @@ const server = http.createServer(async (req, res) => {
     // ─── API: System Status & Metrics ─────────────────────────────────────────
     if (pathname === '/api/status' && method === 'GET') {
       dotenv.config(); // Reload env vars
-      const processed = readJsonFile(PROCESSED_JOBS_FILE, {});
-      const totalJobs = Object.keys(processed).length;
+      const rows = getAllProcessed();
+      const totalJobs = rows.length;
       let matchedJobs = 0;
       let skippedJobs = 0;
 
-      for (const k of Object.keys(processed)) {
-        const score = processed[k].fit_score || 0;
+      for (const row of rows) {
+        const score = row.fit_score ?? 0;
         if (score >= 60) matchedJobs++;
         else if (score >= 0) skippedJobs++;
       }
@@ -262,23 +263,24 @@ const server = http.createServer(async (req, res) => {
 
     // ─── API: Jobs List ───────────────────────────────────────────────────────
     if (pathname === '/api/jobs' && method === 'GET') {
-      const processed = readJsonFile(PROCESSED_JOBS_FILE, {});
+      const rows = getAllProcessed();
       const outputFiles = fs.existsSync(OUTPUT_DIR) ? fs.readdirSync(OUTPUT_DIR) : [];
 
-      const list = Object.entries(processed).map(([id, info]) => {
+      const list = rows.map((info) => {
         const safeCompany = (info.company || '').replace(/[^a-zA-Z0-9]/g, '_').replace(/__+/g, '_');
         const cvName = `CV_${safeCompany}.pdf`;
         const letterName = `Lettre_${safeCompany}.pdf`;
 
         const hasCv = outputFiles.includes(cvName);
         const hasLetter = outputFiles.includes(letterName);
+        const isoDate = info.processed_at ? info.processed_at.replace(' ', 'T') + 'Z' : null;
 
         return {
-          id,
+          id: info.job_id,
           title: info.title || 'Untitled',
           company: info.company || 'Unknown',
           fit_score: typeof info.fit_score === 'number' ? info.fit_score : 0,
-          processed_at: info.processed_at || null,
+          processed_at: isoDate,
           error: info.error || null,
           has_cv: hasCv,
           has_letter: hasLetter,
@@ -335,15 +337,14 @@ const server = http.createServer(async (req, res) => {
         }
       }
 
-      // Record in processed_jobs
-      const processed = readJsonFile(PROCESSED_JOBS_FILE, {});
-      processed[job.id] = {
+      // Record in SQLite job cache
+      const fitScore = aiData.fit_score || 0;
+      markProcessed(job.id, {
         title: job.job_title,
         company: job.company_name,
-        fit_score: aiData.fit_score || 0,
-        processed_at: new Date().toISOString()
-      };
-      writeJsonFile(PROCESSED_JOBS_FILE, processed);
+        fit_score: fitScore,
+        status: fitScore >= 60 ? 'PROCESSED' : 'SKIPPED'
+      });
 
       return sendJson(res, 200, {
         success: true,

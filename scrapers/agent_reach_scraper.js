@@ -3,42 +3,41 @@
  * ─────────────────────────────────────────────────────────────────────────────
  * Job scraper powered by Agent Reach CLI (https://github.com/Panniantong/Agent-Reach)
  *
- * Agent Reach is a free, local CLI tool that gives AI agents access to job
- * boards (LinkedIn, Boss Zhipin) without paid API keys. It outputs strict
- * JSON envelopes so this module just calls the CLI and parses the response.
- *
- * Supports:
- *   - LinkedIn job search (public listings + authenticated if cookies set up)
- *
- * Prerequisites:
- *   1. Install: uv tool install <whl from GitHub releases>
- *   2. Setup:   agent-reach setup
- *   3. Add LinkedIn channel: agent-reach add linkedin   (optional — public works without login)
- *
- * CLI contract (agent-reach v1.6+):
- *   stdout → exactly one JSON object:
- *     { schema_version, ok, channel, action, items: [...], error, meta }
- *   exit 0 = ok, exit 1 = error (still JSON)
+ * Strategy:
+ *   1. Primary: `agent-reach linkedin jobs <query> --location <loc> --limit <n>`
+ *      Works when user has authenticated via `agent-reach login linkedin`.
+ *   2. Fast Failover: On `NEED_LOGIN` (or when AGENT_REACH_LINKEDIN_MODE=web),
+ *      switches immediately to `agent-reach web search` (Exa backend, ~600ms,
+ *      no login needed) filtered to `site:linkedin.com/jobs/view` and drops
+ *      expired/closed postings ("No longer accepting applications", etc.).
+ *   3. `fetchLinkedInJobDescription(url)`: calls `agent-reach web read` / `linkedin read`.
  */
 
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import os from 'os';
 import path from 'path';
 
 const execFileAsync = promisify(execFile);
 
-// agent-reach binary location (uv installs to ~/.local/bin on macOS)
 const AGENT_REACH_PATHS = [
-  '/Users/abdelhakmirbah/.local/bin/agent-reach',
+  path.join(os.homedir(), '.local', 'bin', 'agent-reach'),
   '/opt/homebrew/bin/agent-reach',
   '/usr/local/bin/agent-reach',
-  'agent-reach', // fallback: rely on PATH
+  'agent-reach',
+];
+
+const CLOSED_JOB_PATTERNS = [
+  /no longer accepting applications/i,
+  /لم نعد نقبل طلبات التقدم/,
+  /les candidatures ne sont plus accept[ée]es/i,
+  /n['’]accepte plus de candidatures/i,
 ];
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 /** Find the first working agent-reach binary path */
-async function findBinary() {
+export async function findBinary() {
   for (const p of AGENT_REACH_PATHS) {
     try {
       await execFileAsync(p, ['version'], { timeout: 5000 });
@@ -62,12 +61,12 @@ async function callAgentReach(binary, args, timeoutMs = 60_000) {
   try {
     const result = await execFileAsync(binary, args, {
       timeout: timeoutMs,
-      maxBuffer: 10 * 1024 * 1024, // 10 MB
+      maxBuffer: 10 * 1024 * 1024,
     });
     stdout = result.stdout;
     stderr = result.stderr;
   } catch (err) {
-    // execFile throws on non-zero exit code but still gives us stdout
+    // execFile throws on non-zero exit code but still provides stdout
     stdout = err.stdout || '';
     stderr = err.stderr || '';
   }
@@ -87,67 +86,134 @@ async function callAgentReach(binary, args, timeoutMs = 60_000) {
   }
 }
 
+/** Remove directional marks & extra whitespace from titles/names */
+function cleanText(str = '') {
+  return str.replace(/[\u200e\u200f\u202a-\u202e]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Check if posting text clearly indicates applications are closed */
+export function isExpiredPosting(text = '') {
+  return CLOSED_JOB_PATTERNS.some((re) => re.test(text));
+}
+
 /**
- * Normalise an item from agent-reach LinkedIn response into the standard
- * ScrapedJob shape used by multi_job_scraper.js:
- * { id, source, job_title, company_name, company_location, job_url, job_description }
+ * Normalise an item from `agent-reach linkedin jobs` into the standard
+ * ScrapedJob shape used by multi_job_scraper.js.
  */
 function normaliseLinkedInItem(item) {
-  // agent-reach LinkedIn item shape (v1.6):
-  // { title, company, location, url, snippet?, description?, job_id? }
-  const url = item.url || item.job_url || '';
+  const url = (item.url || item.job_url || '').split('?')[0];
   const rawId = item.job_id || item.id || url.split('/').filter(Boolean).pop() || Date.now();
   const id = `agentreach_li_${String(rawId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(-40)}`;
 
-  const description = (item.description || item.snippet || '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const description = cleanText(
+    (item.description || item.snippet || item.text || '').replace(/<[^>]+>/g, ' ')
+  );
 
   return {
     id,
     source: 'AgentReach:LinkedIn',
-    job_title: (item.title || item.job_title || 'Software Role').trim(),
-    company_name: (item.company || item.company_name || 'Company').trim(),
-    company_location: (item.location || item.company_location || '').trim(),
+    job_title: cleanText(item.title || item.job_title || 'Software Role'),
+    company_name: cleanText(item.company || item.company_name || 'Company'),
+    company_location: cleanText(item.location || item.company_location || ''),
     job_url: url,
     job_description: description,
+  };
+}
+
+/**
+ * Normalise a LinkedIn job item returned by `agent-reach web search` (Exa backend).
+ * Parses title, company, and location from markdown heading / page title / URL slug.
+ */
+export function normaliseExaLinkedInItem(item, defaultLocation = 'Morocco') {
+  const url = (item.url || '').split('?')[0];
+  const text = item.text || '';
+  const pageTitle = cleanText(item.title || '');
+
+  // Extract numeric job ID from /jobs/view/...-1234567890 or /jobs/view/1234567890/
+  const idMatch = url.match(/(\d{6,})\/?$/);
+  const rawId = idMatch ? idMatch[1] : url.split('/').filter(Boolean).pop() || Date.now();
+  const id = `agentreach_web_${String(rawId).replace(/[^a-zA-Z0-9_-]/g, '_').slice(-40)}`;
+
+  // 1. Job title: prefer H1 markdown `# Title` inside page text
+  let jobTitle = '';
+  const h1Match = text.match(/^#\s+(.+)$/m);
+  if (h1Match) {
+    jobTitle = cleanText(h1Match[1]);
+  }
+  if (!jobTitle) {
+    jobTitle = pageTitle
+      .replace(/\s*\|\s*(LinkedIn.*|وظائف LinkedIn)$/i, '')
+      .replace(/\s+at\s+.+$/i, '')
+      .trim() || 'Software Role';
+  }
+
+  // 2. Company name: check URL slug `...-at-<company>-<id>` or English/French/Arabic title patterns
+  let companyName = '';
+  const slugAtMatch = url.match(/-at-([a-z0-9-]+)-\d+\/?$/i);
+  if (slugAtMatch) {
+    companyName = slugAtMatch[1]
+      .split('-')
+      .map((w) => (w.length <= 3 ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1)))
+      .join(' ');
+  }
+  if (!companyName) {
+    const enHiring = pageTitle.match(/^(.+?)\s+hiring\s+/i);
+    const frHiring = pageTitle.match(/^(.+?)\s+recrute\s+/i);
+    const arHiring = pageTitle.match(/تقوم شركة\s+(.+?)\s+بالتوظيف/);
+    const atPattern = pageTitle.match(/\s+(?:at|chez|في)\s+([^—|\n]+?)(?:\s*[—|]|$)/i);
+    if (enHiring) companyName = cleanText(enHiring[1]);
+    else if (frHiring) companyName = cleanText(frHiring[1]);
+    else if (arHiring) companyName = cleanText(arHiring[1]);
+    else if (atPattern) companyName = cleanText(atPattern[1]);
+  }
+  if (!companyName) companyName = 'Entreprise Confidentielle';
+
+  return {
+    id,
+    source: 'AgentReach:Web',
+    job_title: jobTitle,
+    company_name: companyName,
+    company_location: defaultLocation,
+    job_url: url,
+    job_description: cleanText(text.replace(/<[^>]+>/g, ' ')),
   };
 }
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
 /**
- * Check whether agent-reach is installed and LinkedIn channel is available.
- * @returns {{ installed: boolean, linkedinAvailable: boolean, version: string, error?: string }}
+ * Check whether agent-reach is installed and LinkedIn channel status via `doctor`.
+ * @returns {Promise<{ installed: boolean, linkedinAdded: boolean, linkedinStatus: string, version: string, error?: string }>}
  */
 export async function checkAgentReachStatus() {
   try {
     const binary = await findBinary();
-    const versionEnvelope = await callAgentReach(binary, ['version'], 5000);
-    const version = versionEnvelope?.result?.version || versionEnvelope?.version || 'unknown';
+    const doctorEnvelope = await callAgentReach(binary, ['doctor'], 15_000);
+    const version = doctorEnvelope?.result?.version || 'unknown';
+    const channels = doctorEnvelope?.result?.channels || [];
+    const li = channels.find((c) => c.channel === 'linkedin');
+    const linkedinStatus = li?.status || 'not_added';
 
-    // Check channels
-    const channelsEnvelope = await callAgentReach(binary, ['channels', '--json'], 5000);
-    const channels = channelsEnvelope?.result?.channels || [];
-    const linkedinAvailable = channels.some(
-      (c) => c.name === 'linkedin' && c.enabled
-    );
-
-    return { installed: true, linkedinAvailable, version };
+    return {
+      installed: true,
+      linkedinAdded: !!li && linkedinStatus !== 'not_added',
+      linkedinStatus,
+      version,
+    };
   } catch (err) {
-    return { installed: false, linkedinAvailable: false, version: 'N/A', error: err.message };
+    return {
+      installed: false,
+      linkedinAdded: false,
+      linkedinStatus: 'unavailable',
+      version: 'N/A',
+      error: err.message,
+    };
   }
 }
 
 /**
- * Scrape LinkedIn job listings via agent-reach CLI.
- *
- * @param {Object} options
- * @param {string} options.query     - Search keywords e.g. "Data Engineer"
- * @param {string} options.location  - Location e.g. "Morocco", "Remote"
- * @param {number} options.limit     - Max results (default 10)
- * @returns {Promise<Array>}         - Array of normalised job objects
+ * Scrape LinkedIn job listings via `agent-reach linkedin jobs`.
+ * Returns `{ jobs, needLogin }` so callers can fail-fast when not logged in.
  */
 export async function scrapeLinkedInViaAgentReach({ query, location = 'Morocco', limit = 10 } = {}) {
   if (!query) throw new Error('scrapeLinkedInViaAgentReach: query is required');
@@ -159,7 +225,7 @@ export async function scrapeLinkedInViaAgentReach({ query, location = 'Morocco',
     binary = await findBinary();
   } catch (err) {
     console.warn(`   ⚠️ Agent Reach not available: ${err.message}`);
-    return [];
+    return { jobs: [], needLogin: false };
   }
 
   const args = [
@@ -174,7 +240,7 @@ export async function scrapeLinkedInViaAgentReach({ query, location = 'Morocco',
     envelope = await callAgentReach(binary, args, 60_000);
   } catch (err) {
     console.warn(`   ⚠️ [AgentReach:LinkedIn] CLI call failed: ${err.message}`);
-    return [];
+    return { jobs: [], needLogin: false };
   }
 
   if (!envelope.ok) {
@@ -183,20 +249,19 @@ export async function scrapeLinkedInViaAgentReach({ query, location = 'Morocco',
 
     if (code === 'NEED_LOGIN') {
       console.warn(
-        `   ⚠️ [AgentReach:LinkedIn] Login required.\n` +
-        `      Run once in your terminal: agent-reach login linkedin\n` +
-        `      Then log in to LinkedIn in the browser window that opens.`
+        `   ⚠️ [AgentReach:LinkedIn] Login required for native LinkedIn search.\n` +
+        `      Run once: agent-reach login linkedin`
       );
-    } else {
-      console.warn(`   ⚠️ [AgentReach:LinkedIn] Search returned ok=false: ${hint}`);
+      return { jobs: [], needLogin: true };
     }
-    return [];
+    console.warn(`   ⚠️ [AgentReach:LinkedIn] Search returned ok=false: ${hint}`);
+    return { jobs: [], needLogin: false };
   }
 
   const items = Array.isArray(envelope.items) ? envelope.items : [];
   if (items.length === 0) {
     console.log(`   ℹ️  [AgentReach:LinkedIn] No results for "${query}" in "${location}".`);
-    return [];
+    return { jobs: [], needLogin: false };
   }
 
   const jobs = items
@@ -204,15 +269,51 @@ export async function scrapeLinkedInViaAgentReach({ query, location = 'Morocco',
     .map(normaliseLinkedInItem);
 
   console.log(`   ✅ [AgentReach:LinkedIn] ${jobs.length} job(s) found for "${query}".`);
-  return jobs;
+  return { jobs, needLogin: false };
+}
+
+/**
+ * Fallback: Search public LinkedIn job pages via `agent-reach web search` (Exa backend).
+ * Works without login and skips closed/expired job offers.
+ */
+export async function scrapeLinkedInWebFallback({ query, location = 'Morocco', limit = 5 } = {}) {
+  if (!query) throw new Error('scrapeLinkedInWebFallback: query is required');
+
+  let binary;
+  try {
+    binary = await findBinary();
+  } catch {
+    return [];
+  }
+
+  const searchQuery = `${query} ${location} site:linkedin.com/jobs/view`;
+  const args = ['web', 'search', searchQuery, '--limit', String(limit)];
+
+  try {
+    const envelope = await callAgentReach(binary, args, 20_000);
+    if (!envelope.ok || !Array.isArray(envelope.items)) return [];
+
+    const jobs = [];
+    for (const item of envelope.items) {
+      const url = item.url || '';
+      if (!/linkedin\.com\/jobs\/view\//i.test(url)) continue;
+      if (isExpiredPosting(item.text || '')) continue;
+      jobs.push(normaliseExaLinkedInItem(item, location));
+    }
+
+    if (jobs.length > 0) {
+      console.log(`   ✅ [AgentReach:Web] ${jobs.length} active LinkedIn offer(s) for "${query}".`);
+    }
+    return jobs;
+  } catch (err) {
+    console.warn(`   ⚠️ [AgentReach:Web] Search failed for "${query}": ${err.message}`);
+    return [];
+  }
 }
 
 /**
  * Fetch the full job description for a single LinkedIn job URL via agent-reach.
- * Falls back gracefully if the channel or login is not available.
- *
- * @param {string} jobUrl - Full LinkedIn job URL
- * @returns {Promise<string>} - Clean plain-text job description (may be empty)
+ * Tries `web read` first for public pages, then `linkedin read`.
  */
 export async function fetchLinkedInJobDescription(jobUrl) {
   let binary;
@@ -222,50 +323,63 @@ export async function fetchLinkedInJobDescription(jobUrl) {
     return '';
   }
 
-  // Also fix the read action to use proper positional arg
-  // Also fix the read action to use proper positional arg
-  const args = ['linkedin', 'read', jobUrl];
+  for (const args of [['web', 'read', jobUrl], ['linkedin', 'read', jobUrl]]) {
+    try {
+      const envelope = await callAgentReach(binary, args, 30_000);
+      if (!envelope.ok) continue;
 
-  try {
-    const envelope = await callAgentReach(binary, args, 30_000);
-    if (!envelope.ok) return '';
-
-    const item = envelope.items?.[0] || {};
-    const desc = (item.description || item.content || item.text || '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return desc;
-  } catch {
-    return '';
+      const item = envelope.items?.[0] || {};
+      const desc = cleanText(
+        (item.description || item.content || item.text || '').replace(/<[^>]+>/g, ' ')
+      );
+      if (desc) return desc;
+    } catch {
+      // try next reader
+    }
   }
+  return '';
 }
 
 /**
- * Convenience: scrape multiple search terms concurrently via agent-reach.
- * Returns de-duplicated results (by job_url).
- *
- * @param {string[]} queries   - Array of search terms
- * @param {string}   location  - Location
- * @param {number}   limitEach - Max per query (default 5)
- * @returns {Promise<Array>}
+ * Scrape multiple search terms via Agent Reach.
+ * Automatically fails over from `linkedin jobs` to `web search` on NEED_LOGIN
+ * so unauthenticated runs never waste time repeating failing browser searches.
  */
 export async function fetchLinkedInJobsForAllTerms(queries, location = 'Morocco', limitEach = 5) {
+  const mode = (process.env.AGENT_REACH_LINKEDIN_MODE || 'auto').toLowerCase(); // 'auto' | 'web' | 'cli'
   const seenUrls = new Set();
   const allJobs = [];
+  let useWebFallback = mode === 'web';
 
-  // Sequential to be polite (agent-reach is local but LinkedIn rate-limits)
   for (const query of queries) {
     try {
-      const jobs = await scrapeLinkedInViaAgentReach({ query, location, limit: limitEach });
+      let jobs = [];
+
+      if (!useWebFallback) {
+        const res = await scrapeLinkedInViaAgentReach({ query, location, limit: limitEach });
+        jobs = res.jobs;
+
+        if (res.needLogin) {
+          if (mode === 'cli') {
+            console.warn('   ⏭️  Skipping remaining LinkedIn CLI queries (AGENT_REACH_LINKEDIN_MODE=cli requires login).');
+            break;
+          }
+          console.log('   🔄 Switching remaining queries to Agent Reach Web Search (no login needed)...');
+          useWebFallback = true;
+          jobs = await scrapeLinkedInWebFallback({ query, location, limit: limitEach });
+        }
+      } else {
+        jobs = await scrapeLinkedInWebFallback({ query, location, limit: limitEach });
+      }
+
       for (const job of jobs) {
-        if (!seenUrls.has(job.job_url)) {
+        if (job.job_url && !seenUrls.has(job.job_url)) {
           seenUrls.add(job.job_url);
           allJobs.push(job);
         }
       }
-      // Polite delay between queries
-      await new Promise((r) => setTimeout(r, 1200));
+
+      await new Promise((r) => setTimeout(r, useWebFallback ? 400 : 1200));
     } catch (err) {
       console.warn(`   ⚠️ [AgentReach] Query "${query}" failed: ${err.message}`);
     }

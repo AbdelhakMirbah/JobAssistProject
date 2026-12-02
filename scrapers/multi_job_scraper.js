@@ -143,7 +143,6 @@ export async function fetchTargetTechJobs() {
   // ── Agent Reach: LinkedIn scraping ──────────────────────────────────────────
   console.log('\n🔗 Scraping LinkedIn via Agent Reach...');
   try {
-    const { fetchLinkedInJobsForAllTerms, checkAgentReachStatus } = await import('./agent_reach_scraper.js');
     const arStatus = await checkAgentReachStatus();
     if (!arStatus.installed) {
       console.log(`   ⚠️ Agent Reach not installed (${arStatus.error || 'binary not found'}). Skipping LinkedIn.`);
