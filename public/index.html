@@ -410,6 +410,15 @@
                 </div>
               </div>
 
+              <div class="form-group">
+                <label class="form-label">LinkedIn Scraping Mode</label>
+                <select id="cfgLinkedInMode" class="select-input">
+                  <option value="auto">Automatic (native login, Web Search fallback)</option>
+                  <option value="web">Web Search only (no LinkedIn login required)</option>
+                  <option value="cli">Native LinkedIn only (login required)</option>
+                </select>
+              </div>
+
               <button type="submit" class="btn btn-primary" id="btnSaveConfig">
                 Save Settings
               </button>

@@ -376,6 +376,7 @@ async function loadConfig() {
     document.getElementById('cfgSearchTerms').value = data.JOB_SEARCH_TERMS || '';
     document.getElementById('cfgLocation').value = data.JOB_LOCATION || 'Morocco';
     document.getElementById('cfgCountry').value = data.JOB_COUNTRY || 'morocco';
+    document.getElementById('cfgLinkedInMode').value = data.AGENT_REACH_LINKEDIN_MODE || 'auto';
   } catch (err) {
     console.error('Failed to load config:', err);
   }
@@ -388,7 +389,8 @@ async function saveConfig(e) {
     GEMINI_MODEL: document.getElementById('cfgGeminiModel').value,
     JOB_SEARCH_TERMS: document.getElementById('cfgSearchTerms').value,
     JOB_LOCATION: document.getElementById('cfgLocation').value,
-    JOB_COUNTRY: document.getElementById('cfgCountry').value
+    JOB_COUNTRY: document.getElementById('cfgCountry').value,
+    AGENT_REACH_LINKEDIN_MODE: document.getElementById('cfgLinkedInMode').value
   };
 
   try {

@@ -252,6 +252,7 @@ const server = http.createServer(async (req, res) => {
         job_search_terms: (process.env.JOB_SEARCH_TERMS || '').split(',').map(s => s.trim()).filter(Boolean),
         job_location: process.env.JOB_LOCATION || 'Morocco',
         job_country: process.env.JOB_COUNTRY || 'morocco',
+        agent_reach_linkedin_mode: process.env.AGENT_REACH_LINKEDIN_MODE || 'auto',
         metrics: {
           total_processed: totalJobs,
           matched_jobs: matchedJobs,
@@ -401,6 +402,7 @@ const server = http.createServer(async (req, res) => {
         JOB_SEARCH_TERMS: process.env.JOB_SEARCH_TERMS || '',
         JOB_LOCATION: process.env.JOB_LOCATION || 'Morocco',
         JOB_COUNTRY: process.env.JOB_COUNTRY || 'morocco',
+        AGENT_REACH_LINKEDIN_MODE: process.env.AGENT_REACH_LINKEDIN_MODE || 'auto',
         has_gemini_key: !!process.env.GEMINI_API_KEY,
         has_telegram_token: !!process.env.TELEGRAM_BOT_TOKEN,
         telegram_chat_id: process.env.TELEGRAM_CHAT_ID || ''
@@ -415,9 +417,15 @@ const server = http.createServer(async (req, res) => {
 
       let envContent = fs.readFileSync(ENV_FILE, 'utf8');
 
+      if (body.AGENT_REACH_LINKEDIN_MODE !== undefined &&
+          !['auto', 'web', 'cli'].includes(body.AGENT_REACH_LINKEDIN_MODE)) {
+        return sendJson(res, 400, { error: 'LinkedIn mode must be auto, web, or cli' });
+      }
+
       const allowedKeys = [
         'AI_PROVIDER', 'GEMINI_MODEL', 'OLLAMA_HOST', 'OLLAMA_MODEL',
-        'JOB_SEARCH_TERMS', 'JOB_LOCATION', 'JOB_COUNTRY', 'TELEGRAM_CHAT_ID'
+        'JOB_SEARCH_TERMS', 'JOB_LOCATION', 'JOB_COUNTRY', 'TELEGRAM_CHAT_ID',
+        'AGENT_REACH_LINKEDIN_MODE'
       ];
 
       for (const key of allowedKeys) {

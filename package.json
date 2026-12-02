@@ -1,6 +1,6 @@
 {
   "name": "career-pilot-ai",
-  "version": "1.2.0",
+  "version": "3.0.0",
   "description": "CareerPilot AI — Local Ollama & Gemini job scraper, ATS CV/cover-letter builder, Telegram alerts, and Web Control Center.",
   "type": "module",
   "scripts": {
