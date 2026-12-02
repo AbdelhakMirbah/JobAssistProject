@@ -1,13 +1,10 @@
 # Secrets and Environment
 .env
+*.env.local
 credentials/
 serviceAccountKey.json
 
-# Local n8n data
-.n8n/
-n8n_data/
-
-# Output PDFs & temporary files
+# Generated PDFs & temporary files
 output/
 tmp/
 *.pdf
@@ -19,10 +16,7 @@ npm-debug.log*
 # macOS
 .DS_Store
 
-# Run logs (too noisy for git)
+# Runtime logs & SQLite dedup cache
 logs/
-
-# Processed jobs cache (personal data, regenerated at runtime)
-data/processed_jobs.json
-data/processed_jobs.json.bak
 data/job_cache.db*
+data/processed_jobs.json*

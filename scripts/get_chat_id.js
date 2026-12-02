@@ -61,7 +61,7 @@ async function checkChatId() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         chat_id: chatId,
-        text: '🎉 Félicitations Abdelhak ! Votre bot Mirbahbot est connecté avec succès à votre assistant local n8n.'
+        text: '🎉 Félicitations Abdelhak ! Votre bot Mirbahbot est connecté avec succès à CareerPilot AI.'
       })
     });
     console.log('📱 Confirmation message sent to your Telegram!');

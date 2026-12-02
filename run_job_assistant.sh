@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================
-#  Job Assistant — Auto Runner
+#  CareerPilot AI — Auto Runner
 #  Runs the full pipeline: Fetch → Score → Tailor → PDF → Telegram
 #
 #  Usage:
@@ -42,7 +42,7 @@ TELEGRAM_CHAT_ID="$(read_env_var TELEGRAM_CHAT_ID)"
 if [ "$AI_PROVIDER" = "ollama" ]; then
   if ! curl -sf "${OLLAMA_HOST}/api/tags" > /dev/null 2>&1; then
     TIMESTAMP="$(date '+%Y-%m-%d %H:%M:%S')"
-    MSG="⚠️ JobAssistant skipped run at ${TIMESTAMP}: Ollama is not running on ${OLLAMA_HOST}. Start it with: ollama serve"
+    MSG="⚠️ CareerPilot AI skipped run at ${TIMESTAMP}: Ollama is not running on ${OLLAMA_HOST}. Start it with: ollama serve"
     echo "[$TIMESTAMP] ERROR: Ollama not running. Skipping run." | tee -a "$LOG_FILE"
     # Send Telegram alert if credentials are available
     if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
@@ -57,7 +57,7 @@ if [ "$AI_PROVIDER" = "ollama" ]; then
 fi
 
 echo "=============================="
-echo " Job Assistant  — $(date)"
+echo " CareerPilot AI — $(date)"
 echo " AI Provider : $AI_PROVIDER"
 echo " Max jobs  : $MAX_JOBS"
 echo " Min score : $MIN_SCORE%"

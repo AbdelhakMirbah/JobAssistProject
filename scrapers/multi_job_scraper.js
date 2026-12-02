@@ -547,7 +547,7 @@ export async function scrapeAndProcessJobs(options = {}) {
   const minScore = options.minScore ?? 60;
 
   const activeModel = AI_PROVIDER === 'ollama' ? OLLAMA_MODEL : GEMINI_MODEL;
-  console.log(`🚀 Starting Job Assistant (target: ${maxJobs} jobs, threshold: ${minScore}%)`);
+  console.log(`🚀 Starting CareerPilot AI (target: ${maxJobs} jobs, threshold: ${minScore}%)`);
   console.log(`   AI Engine : ${AI_PROVIDER.toUpperCase()} (${activeModel})\n`);
 
   if (AI_PROVIDER === 'gemini' && !GEMINI_API_KEY) {

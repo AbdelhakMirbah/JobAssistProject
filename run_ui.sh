@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================
-#  Job Assistant — Web Control Center Launcher
+#  CareerPilot AI — Web Control Center Launcher
 # ============================================================
 
 set -euo pipefail
@@ -12,7 +12,7 @@ PORT="${PORT:-3333}"
 URL="http://localhost:$PORT"
 
 echo "======================================================"
-echo " 🤖 Job Assistant Web UI"
+echo " 🚀 CareerPilot AI Web UI"
 echo " 🌐 Opening: $URL"
 echo "======================================================"
 

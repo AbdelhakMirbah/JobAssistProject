@@ -1,13 +1,14 @@
 #!/bin/bash
 # scripts/pre-commit-hook.sh
 # ─────────────────────────────────────────────────────────────────────────────
-# Git pre-commit security hook for JobAssistant AI.
+# Git pre-commit security hook for CareerPilot AI.
 # Blocks commits that accidentally include credential files (Firebase keys, etc.)
 #
 # Installation: npm run install-hooks
 # ─────────────────────────────────────────────────────────────────────────────
 
-BLOCKED=$(git diff --cached --name-only | grep -E "^credentials/|serviceAccountKey|\.env$|\.env\.local$")
+# Only inspect Added, Copied, Modified, or Renamed files (allow clean deletions of credentials/.gitkeep)
+BLOCKED=$(git diff --cached --name-only --diff-filter=ACMR | grep -E "^credentials/|serviceAccountKey|\.env$|\.env\.local$" || true)
 
 if [ -n "$BLOCKED" ]; then
   echo ""

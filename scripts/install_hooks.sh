@@ -1,7 +1,7 @@
 #!/bin/bash
 # scripts/install_hooks.sh
 # ─────────────────────────────────────────────────────────────────────────────
-# Installs git pre-commit hooks for the JobAssistant AI project.
+# Installs git pre-commit hooks for CareerPilot AI.
 # Run once after cloning: npm run install-hooks
 # ─────────────────────────────────────────────────────────────────────────────
 

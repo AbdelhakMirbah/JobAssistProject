@@ -72,7 +72,6 @@ export async function generatePreview() {
     await browser.close();
   } catch (err) {
     console.log('\n💡 Note: To generate PDF via Node directly, run `npm install` once.');
-    console.log('Or use Docker Compose where Gotenberg renders PDFs automatically.');
   }
 }
 

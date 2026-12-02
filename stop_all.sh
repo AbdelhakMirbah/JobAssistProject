@@ -1,17 +1,15 @@
 #!/bin/bash
 # ============================================================
-#  Job Assistant — Stop All Project Services & Containers
+#  CareerPilot AI — Stop All Project Services & Processes
 #  Stops:
-#    1. Docker Compose stack (job_assistant_n8n, job_assistant_gotenberg)
-#    2. Web Control Center UI (server.js on port 3333)
-#    3. Node.js scrapers, runners, and local n8n CLI (if running)
-#    4. Python pipeline processes (pipeline.py / main.py)
-#    5. Orphan Puppeteer / Playwright headless browser processes
-#    6. macOS LaunchAgent (com.jobassistant), if loaded
-#    7. Optional: Ollama daemon (pass --with-ollama)
+#    1. Web Control Center UI (server.js on port 3333)
+#    2. Node.js scrapers, runners & preview scripts
+#    3. Orphan Puppeteer headless browser processes
+#    4. macOS LaunchAgent (com.careerpilot), if loaded
+#    5. Optional: Ollama daemon (pass --with-ollama)
 #
 #  Usage:
-#    ./stop_all.sh                # stop all project tools & containers
+#    ./stop_all.sh                # stop all project tools
 #    ./stop_all.sh --with-ollama  # also stop the local Ollama service
 # ============================================================
 
@@ -49,7 +47,6 @@ read_env_var() {
 }
 
 UI_PORT="$(read_env_var PORT 3333)"
-N8N_PORT="$(read_env_var N8N_PORT 5678)"
 
 # Gracefully terminate processes matching a regex (SIGTERM, then SIGKILL if needed)
 stop_matching_processes() {
@@ -114,72 +111,48 @@ stop_port_listener() {
 }
 
 echo "======================================================"
-echo " 🛑 Stopping Job Assistant AI & All Project Tools"
+echo " 🛑 Stopping CareerPilot AI & All Project Tools"
 echo "======================================================"
 
-# 1. Stop Docker Compose containers (n8n + Gotenberg)
+# 1. Stop Web Control Center UI
 echo ""
-echo "1. Docker Containers (n8n & Gotenberg):"
-if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  cd "$SCRIPT_DIR"
-  if docker compose version >/dev/null 2>&1; then
-    docker compose down --remove-orphans || true
-  elif command -v docker-compose >/dev/null 2>&1; then
-    docker-compose down --remove-orphans || true
-  else
-    docker stop job_assistant_n8n job_assistant_gotenberg 2>/dev/null || true
-  fi
-  echo "   ✅ Docker stack stopped"
-else
-  echo "   • Docker daemon not running (skipped)"
-fi
-
-# 2. Stop Web Control Center UI
-echo ""
-echo "2. Web Control Center UI (port $UI_PORT):"
+echo "1. Web Control Center UI (port $UI_PORT):"
 stop_matching_processes "server.js" "(^|[[:space:]/])node[[:space:]].*server\.js"
 stop_matching_processes "run_ui.sh" "run_ui\.sh"
 stop_port_listener "Web UI" "$UI_PORT" "node"
 
-# 3. Stop Node.js Pipeline, Scrapers & npx n8n
+# 2. Stop Node.js Pipeline & Scrapers
 echo ""
-echo "3. Node.js Scrapers & Runners:"
+echo "2. Node.js Scrapers & Runners:"
 stop_matching_processes "run_job_assistant.sh" "run_job_assistant\.sh"
 stop_matching_processes "multi_job_scraper.js" "scrapers/multi_job_scraper\.js"
 stop_matching_processes "moroccan_scrapers.js" "scrapers/moroccan_scrapers\.js"
-stop_matching_processes "linkedin_scraper.js" "scrapers/linkedin_scraper\.js"
+stop_matching_processes "agent_reach_scraper.js" "scrapers/agent_reach_scraper\.js"
 stop_matching_processes "generate_preview.js" "scripts/generate_preview\.js"
-stop_matching_processes "local n8n CLI" "(^|[[:space:]/])n8n([[:space:]]|$)"
-stop_matching_processes "pipeline log tee" "tee .*jobAssistant N8n/logs/run_"
-stop_port_listener "n8n" "$N8N_PORT" "(node|n8n)"
+stop_matching_processes "pipeline log tee" "tee .*(career-pilot-ai|jobAssistant N8n)/logs/run_"
 
-# 4. Stop Python Pipeline & Scrapers
+# 3. Stop orphan headless Chromium spawned by Puppeteer
 echo ""
-echo "4. Python Pipeline (experimental):"
-stop_matching_processes "pipeline.py" "python.*pipeline\.py"
-stop_matching_processes "main.py" "python.*jobAssistant.*main\.py"
-
-# 5. Stop orphan headless Chromium spawned by Puppeteer/Playwright
-echo ""
-echo "5. Headless Automation Browsers:"
+echo "3. Headless Automation Browsers:"
 stop_matching_processes "Puppeteer headless shell" "chrome-headless-shell"
 stop_matching_processes "Puppeteer dev Chrome" "puppeteer_dev_chrome_profile"
-stop_matching_processes "Playwright Chromium" "ms-playwright/chromium"
 
-# 6. Unload macOS LaunchAgent if active
+# 4. Unload macOS LaunchAgent if active
 echo ""
-echo "6. macOS LaunchAgent (com.jobassistant):"
-PLIST_DEST="$HOME/Library/LaunchAgents/com.jobassistant.plist"
-if launchctl list 2>/dev/null | grep -q "com\.jobassistant"; then
-  launchctl unload "$PLIST_DEST" 2>/dev/null || launchctl bootout "gui/$(id -u)/com.jobassistant" 2>/dev/null || true
-  echo "   ✅ LaunchAgent unloaded"
-else
-  echo "   • LaunchAgent: not loaded"
-fi
+echo "4. macOS LaunchAgent (com.careerpilot / legacy com.jobassistant):"
+for label in "com.careerpilot" "com.jobassistant"; do
+  plist="$HOME/Library/LaunchAgents/${label}.plist"
+  if launchctl list 2>/dev/null | grep -q "$label"; then
+    launchctl unload "$plist" 2>/dev/null || launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+    echo "   ✅ LaunchAgent $label unloaded"
+  else
+    echo "   • $label: not loaded"
+  fi
+done
 
-# 7. Optional: Stop Ollama if --with-ollama was passed
+# 5. Optional: Stop Ollama if --with-ollama was passed
 echo ""
-echo "7. Ollama AI Service:"
+echo "5. Ollama AI Service:"
 if [ "$WITH_OLLAMA" = true ]; then
   stop_matching_processes "ollama" "(^|[[:space:]/])ollama([[:space:]]|$)"
   osascript -e 'quit app "Ollama"' 2>/dev/null || true
@@ -189,5 +162,5 @@ fi
 
 echo ""
 echo "======================================================"
-echo " ✅ All Job Assistant processes & containers stopped."
+echo " ✅ All CareerPilot AI processes stopped."
 echo "======================================================"

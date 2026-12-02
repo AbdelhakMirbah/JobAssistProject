@@ -158,7 +158,7 @@ const server = http.createServer(async (req, res) => {
     // ─── API: Run Pipeline ────────────────────────────────────────────────────
     if (pathname === '/api/run' && method === 'POST') {
       if (activeProcess) {
-        return sendJson(res, 409, { error: 'Job Assistant is already running' });
+        return sendJson(res, 409, { error: 'CareerPilot AI is already running' });
       }
 
       const body = await parseBody(req);
@@ -167,7 +167,7 @@ const server = http.createServer(async (req, res) => {
 
       logBuffer = []; // Reset log buffer for new run
       broadcastStatus('running', { maxJobs, minScore });
-      broadcastLog(`\n========================================\n🚀 Starting Job Assistant via Web UI\n   Max Jobs: ${maxJobs} | Min Score: ${minScore}%\n========================================\n`);
+      broadcastLog(`\n========================================\n🚀 Starting CareerPilot AI via Web UI\n   Max Jobs: ${maxJobs} | Min Score: ${minScore}%\n========================================\n`);
 
       const scriptPath = path.join(__dirname, 'run_job_assistant.sh');
       activeProcess = spawn('/bin/bash', [scriptPath, String(maxJobs), String(minScore)], {
@@ -521,7 +521,7 @@ const server = http.createServer(async (req, res) => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: chatId,
-            text: `🔔 *Test Message from Job Assistant UI*\n\n✅ Your Telegram notification channel is working perfectly!`,
+            text: `🔔 *Test Message from CareerPilot AI UI*\n\n✅ Your Telegram notification channel is working perfectly!`,
             parse_mode: 'Markdown'
           })
         });
@@ -593,7 +593,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`\n======================================================`);
-  console.log(`🚀 Job Assistant Web UI is live!`);
+  console.log(`🚀 CareerPilot AI Web UI is live!`);
   console.log(`🌐 Dashboard URL: http://localhost:${PORT}`);
   console.log(`======================================================\n`);
 });

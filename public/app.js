@@ -1,5 +1,5 @@
 // ========================================================
-// JobAssistant AI — Interactive Client Application
+// CareerPilot AI — Interactive Client Application
 // ========================================================
 
 const state = {
@@ -435,7 +435,7 @@ function initListeners() {
       });
       const data = await res.json();
       if (res.ok) {
-        showToast(`Job Assistant started (target: ${maxJobs} jobs)`, 'info');
+        showToast(`CareerPilot AI started (target: ${maxJobs} jobs)`, 'info');
       } else {
         showToast(data.error || 'Failed to start runner', 'error');
       }

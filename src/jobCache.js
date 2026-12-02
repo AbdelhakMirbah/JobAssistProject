@@ -9,8 +9,6 @@
  *  - O(1) lookup by job_id
  *  - Automatic TTL cleanup (removes entries older than 90 days on init)
  *  - One-time migration from processed_jobs.json → job_cache.db
- *
- * See: docs/ADR-001-dual-pipeline.md
  */
 
 import Database from 'better-sqlite3';

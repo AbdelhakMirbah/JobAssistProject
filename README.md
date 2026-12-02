@@ -1,14 +1,15 @@
-# 🤖 Job Assistant AI & n8n (Local Mac Setup)
+# 🚀 CareerPilot AI (Local Mac Setup)
 
-An intelligent, ATS-compliant automation pipeline running locally on your Mac. It scrapes job boards, scores and tailors your CV bullet points and French/English cover letter (lettre de motivation) using **Ollama (`mistral`)** or **Google Gemini (`gemini-3.5-flash`)**, compiles them into 1-page A4 PDFs, logs everything to **Firebase**, and sends instant push notifications to **Telegram** with interactive buttons.
+An intelligent, ATS-compliant job automation pipeline running locally on macOS. It scrapes multiple job boards (**JobSpy/Indeed**, **Arbeitnow**, **Rekrute**, **Emploi.ma**, **Bayt**, and **LinkedIn via Agent Reach**), scores and tailors your CV bullet points and French/English cover letter (`lettre de motivation`) using **Ollama (`mistral`)** or **Google Gemini (`gemini-3.5-flash`)**, compiles 1-page A4 PDFs with **Puppeteer**, stores history in **SQLite + Firebase Realtime DB**, and sends push alerts with PDF attachments to **Telegram**.
 
-> 📖 **Looking for full technical documentation, sequence/ER diagrams, API reference, and all screenshots?** Read [**docs/DOCUMENTATION.md**](docs/DOCUMENTATION.md).
+> 📖 **Commands & daily usage:** See [**RUNBOOK.md**](RUNBOOK.md).  
+> 🏗️ **Architecture, sequence/ER diagrams, API specs & screenshots:** See [**docs/DOCUMENTATION.md**](docs/DOCUMENTATION.md).
 
 ---
 
-## 🖥️ Web Control Center (Easiest Way to Use)
+## 🖥️ Web Control Center
 
-Launch the interactive local web dashboard with one command:
+Launch the interactive local web dashboard (`http://localhost:3333`) with one command:
 
 ```bash
 ./run_ui.sh
@@ -16,30 +17,13 @@ Launch the interactive local web dashboard with one command:
 npm run ui
 ```
 
-Opens **http://localhost:3333** directly in your browser with:
-- **Pipeline Runner**: Sliders for job limits and score thresholds, plus live streaming terminal logs.
-- **Applications Tracker**: Search and filter past applications, view match scores, and open CV/Cover Letter PDFs directly in the browser.
-- **On-Demand Tailoring**: Paste any job offer link or description for instant ATS-tailored PDFs.
-- **Profile & Settings**: Edit your master profile and configure AI models (`Ollama` / `Gemini`) with live diagnostic testing.
+Features:
+- **Automation Runner**: Job count & fit score sliders, live SSE streaming terminal logs.
+- **Applications Tracker**: Search and filter SQLite-tracked applications and preview CV/Cover Letter PDFs in-browser.
+- **Tailor On-Demand**: Paste any job posting for instant ATS scoring and PDF generation.
+- **Master Profile & Diagnostics**: Edit `data/master_profile.json` and test Ollama, Gemini, and Telegram connectivity.
 
-![JobAssistant AI Control Center](docs/screenshots/01_ui_automation_runner.png)
-
----
-
-## 🗺️ Pipeline Architecture Decision
-
-This project has **two independent pipelines**. Here is which one to use:
-
-| | Node.js Path ✅ **Production** | Python Path 🔬 **Experimental** |
-|---|---|---|
-| **Entry point** | `./run_job_assistant.sh` or Web UI | `python pipeline.py` |
-| **AI engine** | Ollama (mistral) or Gemini REST | Gemini REST or OmniRoute |
-| **Output** | 1-page A4 PDFs via Puppeteer | DOCX via python-docx |
-| **Delivery** | Telegram Bot + inline buttons | SMTP email |
-| **Cache** | SQLite (`data/job_cache.db`) | SQLite (`src/db/`) |
-| **Status** | **Use this for everything** | Research / fallback only |
-
-> 📄 For the full Architecture Decision Record see [**docs/ADR-001-dual-pipeline.md**](docs/ADR-001-dual-pipeline.md)
+![CareerPilot AI Control Center](docs/screenshots/01_ui_automation_runner.png)
 
 ---
 
@@ -47,17 +31,16 @@ This project has **two independent pipelines**. Here is which one to use:
 
 ```mermaid
 flowchart TD
-    A["Job Sources (JobSpy, Arbeitnow, Rekrute, Emploi.ma, Bayt)"] --> B["Scraper Pipeline (multi_job_scraper.js)"]
-    BM["1-Click Browser Bookmarklet"] --> W["n8n Webhook (:5678)"]
+    A["Job Sources (JobSpy, Arbeitnow, Rekrute, Emploi.ma, Bayt, Agent Reach LinkedIn)"] --> B["Scraper Pipeline (scrapers/multi_job_scraper.js)"]
     UI["Web Control Center (server.js :3333)"] --> B
     LA["macOS LaunchAgent / run_job_assistant.sh"] --> B
     B --> C["Read Master Profile (data/master_profile.json)"]
-    W --> C
-    C --> D["AI Engine (Ollama mistral or Gemini 3.5 Flash)"]
-    D --> E["PDF Engine (Puppeteer / Gotenberg :3000)"]
-    E --> F["Persistence (Firebase + data/processed_jobs.json)"]
-    E --> G["Telegram Bot (PDFs + Inline Apply / Skip Buttons)"]
-    G --> H["Callback Workflow (Update Status to APPLIED)"]
+    B --> SQL["SQLite Dedup Cache (data/job_cache.db)"]
+    C --> D["AI Engine (Ollama mistral primary or Gemini 3.5 Flash)"]
+    D --> V["JSON Safety Wrapper (src/aiUtils.js)"]
+    V --> E["PDF Engine (scripts/render_html.js + Puppeteer)"]
+    E --> F["Persistence (SQLite + Firebase Realtime DB)"]
+    E --> G["Telegram Bot (PDFs + Inline Offer / Applied Buttons)"]
 ```
 
 ---
@@ -65,164 +48,99 @@ flowchart TD
 ## 📁 Project Structure
 
 ```
-jobAssistant N8n/
-├── server.js                   # Web Control Center HTTP + SSE server (:3333)
-├── public/                     # Control Center frontend (index.html, style.css, app.js)
-├── run_ui.sh                   # One-click Web UI launcher
-├── run_job_assistant.sh        # Automated CLI pipeline runner with logging
-├── com.jobassistant.plist      # macOS LaunchAgent (runs every 3 hours)
-├── docker-compose.yml          # Local n8n (:5678) + Gotenberg (:3000) PDF engine
-├── .env.example                # Configuration template (Ollama, Gemini, Telegram, Firebase)
+career-pilot-ai/
+├── server.js                      # Web Control Center HTTP + SSE server (:3333)
+├── public/                        # Control Center frontend (index.html, style.css, app.js)
+├── run_ui.sh                      # One-click Web UI launcher
+├── run_job_assistant.sh           # Automated CLI runner with Ollama health check & logging
+├── stop_all.sh                    # Stops Web UI, scrapers, headless browsers & LaunchAgent
+├── com.careerpilot.plist          # macOS LaunchAgent (runs every 3 hours)
+├── .env.example                   # Environment variables template
+├── README.md                      # Project overview
+├── RUNBOOK.md                     # Complete command reference
 ├── docs/
-│   ├── DOCUMENTATION.md        # Full architecture, diagrams, API reference & guide
-│   └── screenshots/            # UI & rendered document screenshots
+│   ├── DOCUMENTATION.md           # Architecture, diagrams, API specs & screenshots
+│   └── screenshots/               # UI & rendered PDF screenshots
+├── CVs/                           # Static reference PDFs (FR & EN)
 ├── data/
-│   ├── master_profile.json     # Your master CV data (experiences, skills, contact)
-│   └── processed_jobs.json     # Runtime cache of processed job offers & scores
+│   └── master_profile.json        # Candidate master CV data (experiences, skills, contact)
 ├── scrapers/
-│   ├── multi_job_scraper.js    # Main Node.js scraping -> AI -> PDF -> Telegram pipeline
-│   ├── moroccan_scrapers.js    # Parallel Puppeteer scrapers (Rekrute, Emploi.ma, Bayt)
-│   └── linkedin_scraper.js     # LinkedIn guest API job scraper
+│   ├── multi_job_scraper.js       # Main pipeline: scrape -> AI score -> PDF -> Telegram -> Firebase
+│   ├── moroccan_scrapers.js       # Parallel Puppeteer scrapers (Rekrute, Emploi.ma, Bayt)
+│   └── agent_reach_scraper.js     # Agent Reach CLI LinkedIn scraper + login-free Web fallback
+├── src/
+│   ├── aiUtils.js                 # JSON extraction & AI response validation helpers
+│   └── jobCache.js                # SQLite WAL dedup cache (90-day TTL)
 ├── templates/
-│   ├── cv_template.html        # 1-page A4 ATS-parsable CV template
+│   ├── cv_template.html           # 1-page A4 ATS-parsable CV template
 │   └── cover_letter_template.html # Matching Lettre de Motivation template
-├── workflows/
-│   ├── job_assistant_main.json # Main n8n workflow (Webhook -> Gemini -> PDF -> Telegram)
-│   ├── job_scraper_cron.json   # n8n 6-hour scheduled scraper workflow
-│   └── telegram_callback.json  # Telegram button callback workflow
-├── tools/
-│   ├── bookmarklet.js          # 1-click job scraper code
-│   └── bookmarklet_installer.html # Drag-and-drop installer for browser bookmarks bar
-├── scripts/
-│   ├── render_html.js          # HTML template hydrator
-│   ├── generate_preview.js     # Generates preview CV & Letter locally
-│   ├── test_ollama.js          # Verifies local Ollama service
-│   ├── test_gemini.js          # Verifies Gemini API key & model
-│   └── test_firebase.js        # Verifies Firebase Firestore connection
-├── main.py & pipeline.py       # Modular Python CLI pipeline (SQLite + DOCX + SMTP)
-├── src/                        # Python scrapers (Playwright), AI (Gemini/OmniRoute), DB
-└── tests/                      # Python pytest unit tests
+└── scripts/
+    ├── render_html.js             # HTML template hydrator
+    ├── generate_preview.js        # Local CV & Cover Letter PDF preview generator
+    ├── test_ollama.js             # Verifies local Ollama service
+    ├── test_gemini.js             # Verifies Gemini API key & model
+    ├── test_cache.js              # SQLite cache unit tests
+    ├── test_ai_utils.js           # AI JSON parser unit tests
+    ├── test_agent_reach.js        # Agent Reach integration smoke tests
+    ├── get_chat_id.js             # Auto-discovers Telegram Chat ID
+    ├── pre-commit-hook.sh         # Git hook blocking .env/key commits
+    └── install_hooks.sh           # Installs git pre-commit hook
 ```
 
 ---
 
-## ⚡ 5-Minute Quickstart
+## ⚡ Quickstart
 
-### Step 1: Copy `.env.example` to `.env`
+### 1. Install Dependencies & Git Hooks
 ```bash
+npm install
+npm run install-hooks
 cp .env.example .env
 ```
 
-### Step 2: Fill your 3 credentials in `.env`
+### 2. Configure `.env`
+Set:
+- **Ollama** (`AI_PROVIDER=ollama`, `OLLAMA_MODEL=mistral`) — default local AI
+- **Google Gemini** (`GEMINI_API_KEY=...`) — optional cloud AI / fallback
+- **Telegram** (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` — or run `npm run get-chat-id`)
+- **Firebase Realtime DB** (`FIREBASE_DATABASE_URL`, optional)
 
-1. **Google Gemini API Key (Free):**
-   * Go to [Google AI Studio](https://aistudio.google.com/app/apikey).
-   * Create an API key and set `GEMINI_API_KEY=AIzaSy...`
-
-2. **Telegram Bot Token & Chat ID (Free):**
-   * Open Telegram and message `@BotFather`. Send `/newbot`, choose a name and username. Copy the token to `TELEGRAM_BOT_TOKEN`.
-   * Message `@userinfobot` on Telegram to get your numeric Chat ID. Copy it to `TELEGRAM_CHAT_ID`.
-   * Send a first message (e.g. "hi") to your new bot so it has permission to message you.
-
-3. **Firebase Firestore Admin Key (Free):**
-   * Go to [Firebase Console](https://console.firebase.google.com/).
-   * Create a project (or use an existing one) and enable **Cloud Firestore** (Test mode or production rules).
-   * Go to **Project Settings** (gear icon) → **Service Accounts** → Click **Generate new private key**.
-   * Save the downloaded `.json` file as `credentials/serviceAccountKey.json`.
-   * Set `FIREBASE_PROJECT_ID=your-project-id` in `.env`.
-
----
-
-### Step 3: Customize Your Master Profile
-
-Open [`data/master_profile.json`](file:///Users/abdelhakmirbah/Desktop/CVs/jobAssistant%20N8n/data/master_profile.json) and replace the placeholder text with your:
-* Contact details (Name, Email, Phone, LinkedIn, GitHub).
-* Real work experience and bullet points.
-* Real technical skills and education.
-
-You can preview the rendered documents anytime by running:
+### 3. Customize Your Master Profile
+Edit [`data/master_profile.json`](data/master_profile.json) and preview generated PDFs in `output/`:
 ```bash
 npm run generate-preview
 ```
-This generates HTML and PDF previews in the [`output/`](file:///Users/abdelhakmirbah/Desktop/CVs/jobAssistant%20N8n/output/) directory.
 
----
-
-### Step 4: Start n8n & PDF Engine
-
-Make sure **Docker Desktop** is open on your Mac, then run:
+### 4. Optional: Agent Reach LinkedIn Integration
 ```bash
-docker compose up -d
-```
-Your local services are now running:
-* **n8n Web UI:** [http://localhost:5678](http://localhost:5678)
-* **Gotenberg PDF Engine:** [http://localhost:3000](http://localhost:3000)
-
-*(Alternative: If you prefer not to use Docker, you can run `npx n8n` directly in your terminal).*
-
----
-
-### Step 5: Import Workflows into n8n
-
-1. Open [http://localhost:5678](http://localhost:5678) in your browser.
-2. Complete the initial 1-minute local account setup.
-3. In n8n, click **Workflows** → **Add Workflow** → Click the **`...`** (top right) → **Import from File**.
-4. Select [`workflows/job_assistant_main.json`](file:///Users/abdelhakmirbah/Desktop/CVs/jobAssistant%20N8n/workflows/job_assistant_main.json).
-5. Add your Telegram credential in n8n (enter your Bot Token).
-6. Click **Save** and toggle the workflow to **Active**.
-7. *(Optional)* Repeat the import for [`workflows/telegram_callback.json`](file:///Users/abdelhakmirbah/Desktop/CVs/jobAssistant%20N8n/workflows/telegram_callback.json) for inline button actions.
-
----
-
-### Step 6: Install the 1-Click Browser Bookmarklet
-
-1. Open [`tools/bookmarklet_installer.html`](file:///Users/abdelhakmirbah/Desktop/CVs/jobAssistant%20N8n/tools/bookmarklet_installer.html) in your browser (Chrome, Brave, Safari).
-2. Drag the blue **"⚡ Tailor with Job Assistant"** button onto your browser's Bookmarks bar.
-3. When viewing any job on LinkedIn, Welcome to the Jungle, or Indeed:
-   * Click the bookmark.
-   * A popup appears with extracted title, company, and description.
-   * Click **"🚀 Tailor & Send to Telegram"**.
-   * Within seconds, your phone buzzes with your customized CV & Cover Letter PDFs ready for approval!
-
----
-
-## 🧪 Testing Your Components
-
-```bash
-# 1. Test your local Ollama service (mistral)
-npm run test-ollama
-
-# 2. Test your Google Gemini API key
-npm run test-gemini
-
-# 3. Test your Firebase connection
-npm run test-firebase
-
-# 4. Generate a local preview of CV and Cover Letter
-npm run generate-preview
+uv tool install "https://github.com/Panniantong/Agent-Reach/releases/download/v1.6.1/agent_reach-1.6.1-py3-none-any.whl"
+agent-reach setup
+agent-reach add linkedin
+# Optional: `agent-reach login linkedin` (without login, it auto-falls back to Web Search)
 ```
 
 ---
 
-## 🤖 Automated Job Scraping Pipeline (JobSpy + Moroccan Boards + Ollama / Gemini)
-
-The assistant combines **JobSpy** (`ts-jobspy`), **Arbeitnow** fallback, and **Moroccan tech boards** (`Rekrute.com`, `Emploi.ma`, `Bayt.com`) with local **Ollama (`mistral`)** or **Google Gemini**:
+## 🤖 Running & Testing
 
 ```bash
-# Process up to 3 matching jobs (minimum 60% fit score)
+# Run full pipeline (up to 3 matching jobs, >=60% fit score)
 ./run_job_assistant.sh
 
-# Or pass custom limits: ./run_job_assistant.sh <max_jobs> <min_score>
+# Custom limits: ./run_job_assistant.sh <max_jobs> <min_score>
 ./run_job_assistant.sh 5 65
+
+# Launch Web Control Center UI (http://localhost:3333)
+./run_ui.sh
+
+# Stop all project tools
+./stop_all.sh
+
+# Run diagnostics & unit tests
+npm run test-ollama
+npm run test-cache
+npm run test-ai-utils
+npm run test-agent-reach
 ```
 
-### Search Configuration in `.env`:
-```ini
-AI_PROVIDER=ollama
-OLLAMA_MODEL=mistral
-JOB_SEARCH_TERMS=Junior Software Engineer,Software Engineer,Junior Data Engineer,Data Engineer,Développeur Full Stack,Développeur Mobile
-JOB_LOCATION=Morocco
-JOB_COUNTRY=morocco
-```
-
-For full documentation including sequence diagrams, ER data models, Python CLI (`pipeline.py`), n8n workflows, and REST API specs, see [**docs/DOCUMENTATION.md**](docs/DOCUMENTATION.md).
+For full documentation, see [**docs/DOCUMENTATION.md**](docs/DOCUMENTATION.md) and [**RUNBOOK.md**](RUNBOOK.md).

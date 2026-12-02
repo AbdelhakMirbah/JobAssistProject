@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS LaunchAgent — runs CareerPilot AI every 3 hours automatically.
+
+  NOTE: Because ~/Desktop is protected by macOS privacy controls (TCC),
+  either grant Full Disk Access to /bin/bash or move the repo to ~/Projects/.
+
+  INSTALL:
+    chmod +x "/Users/abdelhakmirbah/Desktop/CVs/career-pilot-ai/run_job_assistant.sh"
+    cp "/Users/abdelhakmirbah/Desktop/CVs/career-pilot-ai/com.careerpilot.plist" ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.careerpilot.plist
+
+  UNINSTALL:
+    launchctl unload ~/Library/LaunchAgents/com.careerpilot.plist
+    rm ~/Library/LaunchAgents/com.careerpilot.plist
+
+  CHECK STATUS:
+    launchctl list | grep careerpilot
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.careerpilot</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/abdelhakmirbah/Desktop/CVs/career-pilot-ai/run_job_assistant.sh</string>
+    <string>3</string>
+    <string>60</string>
+  </array>
+
+  <!-- Run every 3 hours (10800 seconds) -->
+  <key>StartInterval</key>
+  <integer>10800</integer>
+
+  <key>RunAtLoad</key>
+  <false/>
+
+  <key>StandardOutPath</key>
+  <string>/Users/abdelhakmirbah/Desktop/CVs/career-pilot-ai/logs/launchd_stdout.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>/Users/abdelhakmirbah/Desktop/CVs/career-pilot-ai/logs/launchd_stderr.log</string>
+
+  <!-- Keep environment for node, npm, and agent-reach resolution -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Users/abdelhakmirbah/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+</dict>
+</plist>
