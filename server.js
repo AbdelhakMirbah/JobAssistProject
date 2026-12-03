@@ -8,12 +8,15 @@ import puppeteer from 'puppeteer';
 import { tailorJob, renderPdfs, sendTelegramAlert, saveToFirebase } from './scrapers/multi_job_scraper.js';
 import { generatePreview } from './scripts/generate_preview.js';
 import { initDB, getAllProcessed, markProcessed } from './src/jobCache.js';
+import { documentNames } from './src/documentNames.js';
 
 dotenv.config();
 initDB();
 
 const __dirname = path.resolve();
 const PORT = process.env.PORT || 3333;
+const HOST = process.env.HOST || '127.0.0.1';
+const UI_AUTH_TOKEN = process.env.UI_AUTH_TOKEN || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const OUTPUT_DIR = path.join(__dirname, 'output');
 const DATA_DIR = path.join(__dirname, 'data');
@@ -121,11 +124,20 @@ const server = http.createServer(async (req, res) => {
   // Handle CORS preflight
   if (method === 'OPTIONS') {
     res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Origin': 'null',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
     });
     return res.end();
+  }
+
+  if (UI_AUTH_TOKEN && pathname.startsWith('/api/') && pathname !== '/api/status' && pathname !== '/api/auth') {
+    const authorization = req.headers.authorization || '';
+    const bearerToken = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    const queryToken = parsedUrl.query.token;
+    if (bearerToken !== UI_AUTH_TOKEN && queryToken !== UI_AUTH_TOKEN) {
+      return sendJson(res, 401, { error: 'Authentication required' });
+    }
   }
 
   try {
@@ -165,6 +177,12 @@ const server = http.createServer(async (req, res) => {
       const maxJobs = parseInt(body.maxJobs || '3', 10);
       const minScore = parseInt(body.minScore || '60', 10);
 
+      // Validate pipeline parameters
+      if (!Number.isInteger(maxJobs) || maxJobs < 1 || maxJobs > 20 ||
+          !Number.isInteger(minScore) || minScore < 0 || minScore > 100) {
+        return sendJson(res, 400, { error: 'maxJobs must be 1-20 and minScore must be 0-100' });
+      }
+
       logBuffer = []; // Reset log buffer for new run
       broadcastStatus('running', { maxJobs, minScore });
       broadcastLog(`\n========================================\n🚀 Starting CareerPilot AI via Web UI\n   Max Jobs: ${maxJobs} | Min Score: ${minScore}%\n========================================\n`);
@@ -179,6 +197,13 @@ const server = http.createServer(async (req, res) => {
         const text = chunk.toString();
         process.stdout.write(text);
         broadcastLog(text);
+
+        if (text.includes('Scraping targeted offers')) broadcastStatus('running', { stage: 'scraping_jobspy' });
+        if (text.includes('Moroccan job boards')) broadcastStatus('running', { stage: 'scraping_moroccan' });
+        if (text.includes('Scraping LinkedIn')) broadcastStatus('running', { stage: 'scraping_linkedin' });
+        if (text.includes('[AI:')) broadcastStatus('running', { stage: 'ai_scoring' });
+        if (text.includes('CV:')) broadcastStatus('running', { stage: 'rendering_pdf' });
+        if (text.includes('Sent to Telegram')) broadcastStatus('running', { stage: 'notifications' });
       });
 
       activeProcess.stderr.on('data', chunk => {
@@ -268,9 +293,7 @@ const server = http.createServer(async (req, res) => {
       const outputFiles = fs.existsSync(OUTPUT_DIR) ? fs.readdirSync(OUTPUT_DIR) : [];
 
       const list = rows.map((info) => {
-        const safeCompany = (info.company || '').replace(/[^a-zA-Z0-9]/g, '_').replace(/__+/g, '_');
-        const cvName = `CV_${safeCompany}.pdf`;
-        const letterName = `Lettre_${safeCompany}.pdf`;
+        const { cvName, letterName } = documentNames(info.company, info.job_id);
 
         const hasCv = outputFiles.includes(cvName);
         const hasLetter = outputFiles.includes(letterName);
@@ -305,6 +328,12 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'Job title and description are required.' });
       }
 
+      if (typeof title !== 'string' || typeof description !== 'string' ||
+          title.trim().length < 2 || title.trim().length > 200 ||
+          description.trim().length < 20 || description.trim().length > 20_000) {
+        return sendJson(res, 400, { error: 'Title/description length is invalid.' });
+      }
+
       const profile = readJsonFile(PROFILE_FILE, {});
       const job = {
         id: `custom_${Date.now()}`,
@@ -318,17 +347,20 @@ const server = http.createServer(async (req, res) => {
       broadcastLog(`\n🤖 Custom Tailoring: "${job.job_title}" @ "${job.company_name}"...`);
       const aiData = await tailorJob(job, profile);
 
-      const browser = await puppeteer.launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu']
-      });
+      let browser;
+      let cvPdfPath;
+      let letterPdfPath;
+      try {
+        browser = await puppeteer.launch({
+          headless: true,
+          args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu']
+        });
+        ({ cvPdfPath, letterPdfPath } = await renderPdfs(profile, aiData, job, browser));
+      } finally {
+        if (browser) await browser.close().catch(() => {});
+      }
 
-      const { cvPdfPath, letterPdfPath } = await renderPdfs(profile, aiData, job, browser);
-      await browser.close();
-
-      const safeCompany = job.company_name.replace(/[^a-zA-Z0-9]/g, '_').replace(/__+/g, '_');
-      const cvPdfName = `CV_${safeCompany}.pdf`;
-      const letterPdfName = `Lettre_${safeCompany}.pdf`;
+      const { cvName: cvPdfName, letterName: letterPdfName } = documentNames(job.company_name, job.id);
 
       if (sendTelegram) {
         try {
@@ -544,6 +576,15 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // ─── API: Auth Test ───────────────────────────────────────────────────────
+    if (pathname === '/api/auth' && method === 'POST') {
+      const body = await parseBody(req);
+      if (!UI_AUTH_TOKEN || body.token === UI_AUTH_TOKEN) {
+        return sendJson(res, 200, { authenticated: true });
+      }
+      return sendJson(res, 401, { authenticated: false, error: 'Invalid token' });
+    }
+
     // ─── Static File Serving for Generated PDFs / Previews ────────────────────
     if (pathname.startsWith('/output/')) {
       const filename = path.basename(decodeURIComponent(pathname));
@@ -599,9 +640,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
   console.log(`\n======================================================`);
   console.log(`🚀 CareerPilot AI Web UI is live!`);
-  console.log(`🌐 Dashboard URL: http://localhost:${PORT}`);
+  console.log(`🌐 Dashboard URL: http://${HOST}:${PORT}`);
   console.log(`======================================================\n`);
 });

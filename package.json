@@ -17,12 +17,13 @@
     "test-agent-reach": "node scripts/test_agent_reach.js",
     "get-chat-id": "node scripts/get_chat_id.js",
     "migrate-cache": "node -e \"import('./src/jobCache.js').then(m => { m.initDB(); console.log('Migration complete.'); })\"",
-    "install-hooks": "bash scripts/install_hooks.sh"
+    "install-hooks": "bash scripts/install_hooks.sh",
+    "test-server": "node scripts/test_server.js"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "dotenv": "^16.4.7",
-    "puppeteer": "^24.4.0",
+    "puppeteer": "^26.0.0",
     "ts-jobspy": "^3.0.1"
   }
 }

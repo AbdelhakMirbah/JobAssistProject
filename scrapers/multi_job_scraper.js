@@ -8,6 +8,8 @@ import { fetchAllMoroccanBoardJobs } from './moroccan_scrapers.js';
 import { initDB, isProcessed, markProcessed } from '../src/jobCache.js';
 import { extractJSON, validateAiResponse } from '../src/aiUtils.js';
 import { fetchLinkedInJobsForAllTerms, checkAgentReachStatus } from './agent_reach_scraper.js';
+import { documentPaths } from '../src/documentNames.js';
+import { retryAsync, isTransientError } from '../src/retryUtils.js';
 
 dotenv.config();
 
@@ -360,16 +362,17 @@ REQUIRED JSON SCHEMA:
   }
 }`;
 
-  return await callAi(prompt);
+  return await retryAsync(() => callAi(prompt), { attempts: 3, baseDelayMs: 1000 });
 }
 
 /**
  * Renders strict 1-page PDF for CV and 1-page PDF for cover letter using Puppeteer.
  */
 export async function renderPdfs(profile, aiData, job, browser) {
-  const safeCompany = job.company_name.replace(/[^a-zA-Z0-9]/g, '_').replace(/__+/g, '_');
   const outputDir = path.resolve(process.cwd(), 'output');
   if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
+
+  const { cvPdfPath, letterPdfPath } = documentPaths(outputDir, job.company_name, job.id);
 
   const cvHtml = renderCvHtml(profile, {
     tailored_summary: aiData.tailored_summary,
@@ -388,30 +391,30 @@ export async function renderPdfs(profile, aiData, job, browser) {
     complimentary_close: aiData.cover_letter?.complimentary_close
   });
 
-  const cvPdfPath = path.join(outputDir, `CV_${safeCompany}.pdf`);
-  const letterPdfPath = path.join(outputDir, `Lettre_${safeCompany}.pdf`);
+  let pageCv;
+  let pageLetter;
+  try {
+    pageCv = await browser.newPage();
+    await pageCv.setContent(cvHtml, { waitUntil: 'domcontentloaded' });
+    await pageCv.pdf({
+      path: cvPdfPath,
+      format: 'A4',
+      printBackground: true,
+      margin: { top: '0mm', right: '0mm', bottom: '0mm', left: '0mm' }
+    });
 
-  // CV PDF
-  const pageCv = await browser.newPage();
-  await pageCv.setContent(cvHtml, { waitUntil: 'domcontentloaded' });
-  await pageCv.pdf({
-    path: cvPdfPath,
-    format: 'A4',
-    printBackground: true,
-    margin: { top: '0mm', right: '0mm', bottom: '0mm', left: '0mm' }
-  });
-  await pageCv.close();
-
-  // Cover Letter PDF
-  const pageLetter = await browser.newPage();
-  await pageLetter.setContent(letterHtml, { waitUntil: 'domcontentloaded' });
-  await pageLetter.pdf({
-    path: letterPdfPath,
-    format: 'A4',
-    printBackground: true,
-    margin: { top: '0mm', right: '0mm', bottom: '0mm', left: '0mm' }
-  });
-  await pageLetter.close();
+    pageLetter = await browser.newPage();
+    await pageLetter.setContent(letterHtml, { waitUntil: 'domcontentloaded' });
+    await pageLetter.pdf({
+      path: letterPdfPath,
+      format: 'A4',
+      printBackground: true,
+      margin: { top: '0mm', right: '0mm', bottom: '0mm', left: '0mm' }
+    });
+  } finally {
+    if (pageCv) await pageCv.close().catch(() => {});
+    if (pageLetter) await pageLetter.close().catch(() => {});
+  }
 
   return { cvPdfPath, letterPdfPath };
 }
@@ -577,80 +580,83 @@ export async function scrapeAndProcessJobs(options = {}) {
 
   let successCount = 0;
 
-  for (const job of newJobs) {
-    if (successCount >= maxJobs) break;
+  try {
+    for (const job of newJobs) {
+      if (successCount >= maxJobs) break;
 
-    try {
-      // Step 1 — AI scoring & tailoring
-      let aiData = await tailorJob(job, profile);
+      try {
+        // Step 1 — AI scoring & tailoring
+        let aiData = await tailorJob(job, profile);
 
-      // Safety: validate AI response has required fields
-      const { valid, missing } = validateAiResponse(aiData || {});
-      if (!aiData || !valid) {
-        const msg = `AI response missing required fields: ${missing.join(', ')}`;
-        console.warn(`   ⚠️ ${msg}`);
-        // Alert via Telegram and skip this job
-        if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
-          await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: TELEGRAM_CHAT_ID,
-              text: `⚠️ AI parse failed for: ${job.job_title} @ ${job.company_name}\n${msg}`
-            })
-          }).catch(() => {});
+        // Safety: validate AI response has required fields
+        const { valid, missing } = validateAiResponse(aiData || {});
+        if (!aiData || !valid) {
+          const msg = `AI response missing required fields: ${missing.join(', ')}`;
+          console.warn(`   ⚠️ ${msg}`);
+          // Alert via Telegram and skip this job
+          if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+            await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                chat_id: TELEGRAM_CHAT_ID,
+                text: `⚠️ AI parse failed for: ${job.job_title} @ ${job.company_name}\n${msg}`
+              })
+            }).catch(() => {});
+          }
+          markProcessed(job.id, { title: job.job_title, company: job.company_name, fit_score: -1, status: 'ERROR', error: msg });
+          continue;
         }
-        markProcessed(job.id, { title: job.job_title, company: job.company_name, fit_score: -1, status: 'ERROR', error: msg });
-        continue;
+
+        const score = Number(aiData.fit_score) || 0;
+        console.log(`   📊 Fit Score: ${score}%`);
+
+        // Always record the job as processed (even if below threshold)
+        markProcessed(job.id, {
+          title: job.job_title,
+          company: job.company_name,
+          fit_score: score,
+          status: score >= minScore ? 'PROCESSED' : 'SKIPPED'
+        });
+
+        if (score < minScore) {
+          console.log(`   ⚠️ Score (${score}%) < ${minScore}%. Skipped.\n`);
+          continue;
+        }
+
+        // Step 2 — Render 1-page PDFs
+        const { cvPdfPath, letterPdfPath } = await renderPdfs(profile, aiData, job, browser);
+        console.log(`   📄 CV: ${path.basename(cvPdfPath)}`);
+        console.log(`   ✉️  Letter: ${path.basename(letterPdfPath)}`);
+
+        // Step 3 — Push to Telegram
+        await sendTelegramAlert(job, aiData, cvPdfPath, letterPdfPath);
+        console.log(`   📱 Sent to Telegram!\n`);
+
+        // Step 4 — Save to Firebase
+        await saveToFirebase(job, aiData);
+
+        successCount++;
+
+      } catch (err) {
+        const status = isTransientError(err) ? 'RETRYABLE' : 'ERROR';
+        console.error(`   ❌ Failed on "${job.job_title}" @ ${job.company_name}: ${err.message} [${status}]\n`);
+        markProcessed(job.id, {
+          title: job.job_title,
+          company: job.company_name,
+          fit_score: -1,
+          status,
+          error: err.message
+        });
       }
 
-      const score = Number(aiData.fit_score) || 0;
-      console.log(`   📊 Fit Score: ${score}%`);
-
-      // Always record the job as processed (even if below threshold)
-      markProcessed(job.id, {
-        title: job.job_title,
-        company: job.company_name,
-        fit_score: score,
-        status: score >= minScore ? 'PROCESSED' : 'SKIPPED'
-      });
-
-      if (score < minScore) {
-        console.log(`   ⚠️ Score (${score}%) < ${minScore}%. Skipped.\n`);
-        continue;
-      }
-
-      // Step 2 — Render 1-page PDFs
-      const { cvPdfPath, letterPdfPath } = await renderPdfs(profile, aiData, job, browser);
-      console.log(`   📄 CV: ${path.basename(cvPdfPath)}`);
-      console.log(`   ✉️  Letter: ${path.basename(letterPdfPath)}`);
-
-      // Step 3 — Push to Telegram
-      await sendTelegramAlert(job, aiData, cvPdfPath, letterPdfPath);
-      console.log(`   📱 Sent to Telegram!\n`);
-
-      // Step 4 — Save to Firebase
-      await saveToFirebase(job, aiData);
-
-      successCount++;
-
-    } catch (err) {
-      console.error(`   ❌ Failed on "${job.job_title}" @ ${job.company_name}: ${err.message}\n`);
-      // Still mark as processed so we don't retry broken jobs on next run
-      markProcessed(job.id, {
-        title: job.job_title,
-        company: job.company_name,
-        fit_score: -1,
-        status: 'ERROR',
-        error: err.message
-      });
+      // Polite delay between jobs to avoid Gemini rate limits
+      await new Promise(r => setTimeout(r, 4000));
     }
-
-    // Polite delay between jobs to avoid Gemini rate limits
-    await new Promise(r => setTimeout(r, 4000));
+  } finally {
+    await browser.close();
   }
 
-  await browser.close();
   console.log(`\n🎉 Done! Processed ${successCount} matching job offer(s).`);
 }
 

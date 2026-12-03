@@ -49,6 +49,15 @@ function formatRelativeTime(dateStr) {
   }
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 // ─── Theme Management ──────────────────────────────────────────────────────
 function initTheme() {
   const saved = localStorage.getItem('ja_theme') || 'dark';
@@ -131,7 +140,9 @@ function initLiveStream() {
 
   if (state.eventSource) state.eventSource.close();
 
-  const es = new EventSource('/api/run/stream');
+  const streamToken = sessionStorage.getItem('careerpilot_ui_token') || '';
+  const streamUrl = streamToken ? `/api/run/stream?token=${encodeURIComponent(streamToken)}` : '/api/run/stream';
+  const es = new EventSource(streamUrl);
   state.eventSource = es;
 
   es.onmessage = (event) => {
@@ -152,7 +163,7 @@ function initLiveStream() {
         if (isRunning) {
           runPill.className = 'status-pill run-badge running';
           runDot.className = 'dot dot-green';
-          runText.textContent = 'Running...';
+          runText.textContent = data.details?.stage || 'Running...';
           btnStart.classList.add('hidden');
           btnStop.classList.remove('hidden');
         } else {
@@ -207,7 +218,7 @@ async function loadStatus() {
     // Update Active Target Roles Tags
     const tagsBox = document.getElementById('runnerTagsList');
     if (data.job_search_terms && data.job_search_terms.length > 0) {
-      tagsBox.innerHTML = data.job_search_terms.map(t => `<span class="tag">${t}</span>`).join('');
+      tagsBox.innerHTML = data.job_search_terms.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('');
     }
   } catch (err) {
     console.error('Failed to load status:', err);
@@ -223,7 +234,7 @@ async function loadJobs() {
     state.jobs = data.jobs || [];
     renderJobs();
   } catch (err) {
-    grid.innerHTML = `<div class="empty-state">Failed to load applications: ${err.message}</div>`;
+    grid.innerHTML = `<div class="empty-state">Failed to load applications: ${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -266,10 +277,10 @@ function renderJobs() {
       <div class="job-card">
         <div>
           <div class="job-card-top">
-            <span class="job-company">${job.company}</span>
+            <span class="job-company">${escapeHtml(job.company)}</span>
             <span class="score-badge ${badgeClass}">${job.fit_score}%</span>
           </div>
-          <h3 class="job-title">${job.title}</h3>
+          <h3 class="job-title">${escapeHtml(job.title)}</h3>
           <div class="job-meta">
             Processed: ${formatRelativeTime(job.processed_at)}
           </div>
@@ -277,12 +288,12 @@ function renderJobs() {
 
         <div class="job-actions">
           ${job.has_cv ? `
-            <button class="btn btn-secondary btn-sm" onclick="openPdfModal('${job.cv_url}', 'CV — ${job.company}')">
+            <button class="btn btn-secondary btn-sm" onclick="openPdfModal('${job.cv_url}', 'CV — ${escapeHtml(job.company)}')">
               📄 View CV
             </button>
           ` : ''}
           ${job.has_letter ? `
-            <button class="btn btn-secondary btn-sm" onclick="openPdfModal('${job.letter_url}', 'Lettre — ${job.company}')">
+            <button class="btn btn-secondary btn-sm" onclick="openPdfModal('${job.letter_url}', 'Lettre — ${escapeHtml(job.company)}')">
               ✉️ View Letter
             </button>
           ` : ''}
@@ -524,28 +535,28 @@ function initListeners() {
         resultBox.innerHTML = `
           <div class="analysis-block">
             <div class="analysis-title">Recruiter Match Summary</div>
-            <p>${data.match_summary || 'ATS analysis completed.'}</p>
+            <p>${escapeHtml(data.match_summary) || 'ATS analysis completed.'}</p>
           </div>
 
           <div class="analysis-block">
             <div class="analysis-title">Matching Skills</div>
             <div class="keywords-pills">
-              ${(data.matched_keywords || []).map(k => `<span class="kw-match">✓ ${k}</span>`).join('') || '<span class="text-muted">None listed</span>'}
+              ${(data.matched_keywords || []).map(k => `<span class="kw-match">✓ ${escapeHtml(k)}</span>`).join('') || '<span class="text-muted">None listed</span>'}
             </div>
           </div>
 
           <div class="analysis-block">
             <div class="analysis-title">Missing Skills</div>
             <div class="keywords-pills">
-              ${(data.missing_keywords || []).map(k => `<span class="kw-miss">✕ ${k}</span>`).join('') || '<span class="text-muted">None detected</span>'}
+              ${(data.missing_keywords || []).map(k => `<span class="kw-miss">✕ ${escapeHtml(k)}</span>`).join('') || '<span class="text-muted">None detected</span>'}
             </div>
           </div>
 
           <div class="runner-actions mt-4">
-            <button class="btn btn-primary" onclick="openPdfModal('${data.cv_url}', 'CV — ${payload.company}')">
+            <button class="btn btn-primary" onclick="openPdfModal('${data.cv_url}', 'CV — ${escapeHtml(payload.company)}')">
               📄 View Tailored CV
             </button>
-            <button class="btn btn-secondary" onclick="openPdfModal('${data.letter_url}', 'Lettre — ${payload.company}')">
+            <button class="btn btn-secondary" onclick="openPdfModal('${data.letter_url}', 'Lettre — ${escapeHtml(payload.company)}')">
               ✉️ View Cover Letter
             </button>
           </div>
@@ -599,10 +610,10 @@ function initListeners() {
         const res = await fetch('/api/test/ollama', { method: 'POST' });
         const data = await res.json();
         if (res.ok) {
-          statusEl.innerHTML = `<span class="text-accent">✅ Connected! Model: ${data.model} (${data.latency}ms)</span>`;
+          statusEl.innerHTML = `<span class="text-accent">✅ Connected! Model: ${escapeHtml(data.model)} (${data.latency}ms)</span>`;
           showToast('Local Ollama connection verified!', 'success');
         } else {
-          statusEl.innerHTML = `<span class="text-danger">❌ Error: ${data.error}</span>`;
+          statusEl.innerHTML = `<span class="text-danger">❌ Error: ${escapeHtml(data.error)}</span>`;
           showToast('Ollama test failed', 'error');
         }
       } catch (err) {
@@ -622,7 +633,7 @@ function initListeners() {
         statusEl.innerHTML = `<span class="text-accent">✅ Connected! Latency: ${data.latency}ms (${data.model})</span>`;
         showToast('Gemini connection verified!', 'success');
       } else {
-        statusEl.innerHTML = `<span class="text-danger">❌ Error: ${data.error}</span>`;
+        statusEl.innerHTML = `<span class="text-danger">❌ Error: ${escapeHtml(data.error)}</span>`;
         showToast('Gemini test failed', 'error');
       }
     } catch (err) {
@@ -641,7 +652,7 @@ function initListeners() {
         statusEl.innerHTML = `<span class="text-accent">✅ Alert sent! Check your Telegram app.</span>`;
         showToast('Test alert sent to Telegram!', 'success');
       } else {
-        statusEl.innerHTML = `<span class="text-danger">❌ Failed: ${data.error}</span>`;
+        statusEl.innerHTML = `<span class="text-danger">❌ Failed: ${escapeHtml(data.error)}</span>`;
         showToast(data.error || 'Telegram test failed', 'error');
       }
     } catch (err) {
@@ -649,6 +660,26 @@ function initListeners() {
     }
   });
 }
+
+// ─── Authenticated Fetch Wrapper ────────────────────────────────────────────
+const nativeFetch = window.fetch.bind(window);
+
+async function authFetch(input, init = {}) {
+  const headers = new Headers(init.headers || {});
+  const token = sessionStorage.getItem('careerpilot_ui_token');
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  let response = await nativeFetch(input, { ...init, headers });
+  if (response.status === 401) {
+    const tokenInput = window.prompt('Enter the CareerPilot UI authentication token');
+    if (!tokenInput) throw new Error('Authentication required');
+    sessionStorage.setItem('careerpilot_ui_token', tokenInput);
+    headers.set('Authorization', `Bearer ${tokenInput}`);
+    response = await nativeFetch(input, { ...init, headers });
+  }
+  return response;
+}
+
+window.fetch = authFetch;
 
 // ─── App Initialization ───────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', () => {
