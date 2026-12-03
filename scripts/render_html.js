@@ -253,7 +253,7 @@ export async function fitCvPageToA4(page) {
 
   for (let attempt = 0; attempt < 4; attempt++) {
     const remainingHeight = await page.evaluate(() => {
-      const targetHeight = 1123;
+      const targetHeight = 1040;
       const currentHeight = document.body.scrollHeight;
       if (currentHeight <= targetHeight) return 0;
       const zoom = getComputedStyle(document.documentElement).zoom;
