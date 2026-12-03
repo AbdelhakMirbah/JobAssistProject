@@ -306,6 +306,7 @@ const server = http.createServer(async (req, res) => {
           fit_score: typeof info.fit_score === 'number' ? info.fit_score : 0,
           processed_at: isoDate,
           error: info.error || null,
+          status: info.status || 'UNKNOWN',
           has_cv: hasCv,
           has_letter: hasLetter,
           cv_url: hasCv ? `/output/${encodeURIComponent(cvName)}` : null,

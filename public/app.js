@@ -297,9 +297,9 @@ function renderJobs() {
               ✉️ View Letter
             </button>
           ` : ''}
-          ${!hasDocs ? `
-            <span class="text-muted text-sm">Below threshold (no PDF)</span>
-          ` : ''}
+          ${!hasDocs ? (job.fit_score >= 60
+            ? `<span class="text-muted text-sm">Documents unavailable${job.status === 'ERROR' || job.status === 'RETRYABLE' ? ` (${escapeHtml(job.status.toLowerCase())})` : ''}</span>`
+            : '<span class="text-muted text-sm">Below threshold (no PDF)</span>') : ''}
         </div>
       </div>
     `;
