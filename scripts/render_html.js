@@ -251,12 +251,17 @@ export async function fitCvPageToA4(page) {
   await page.emulateMediaType('print');
   await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 1 });
 
-  await page.evaluate(() => {
-    const targetHeight = 1060;
-    const currentHeight = document.body.scrollHeight;
-    const zoom = getComputedStyle(document.documentElement).zoom;
-    const currentZoom = Number.parseFloat(zoom) || 1;
-    const nextZoom = Math.min(1.25, Math.max(0.65, currentZoom * (targetHeight / currentHeight)));
-    document.documentElement.style.zoom = String(nextZoom);
-  });
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const remainingHeight = await page.evaluate(() => {
+      const targetHeight = 1123;
+      const currentHeight = document.body.scrollHeight;
+      if (currentHeight <= targetHeight) return 0;
+      const zoom = getComputedStyle(document.documentElement).zoom;
+      const currentZoom = Number.parseFloat(zoom) || 1;
+      const nextZoom = Math.min(1.25, Math.max(0.65, currentZoom * (targetHeight / currentHeight)));
+      document.documentElement.style.zoom = String(nextZoom);
+      return Math.max(0, document.body.scrollHeight - targetHeight);
+    });
+    if (remainingHeight === 0) break;
+  }
 }

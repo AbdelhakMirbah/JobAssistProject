@@ -388,17 +388,18 @@ function sanitizeTailoredResult(data, job, profile) {
     });
   }
 
-  if (tailoredExperience.length === 0) {
-    for (const profileEntry of (profile.experience || []).slice(0, 3)) {
-      tailoredExperience.push({
-        title: profileEntry.title,
-        company: profileEntry.company,
-        location: profileEntry.location,
-        start_date: profileEntry.start_date,
-        end_date: profileEntry.end_date,
-        bullets: (profileEntry.bullets || profileEntry.bullets_en || []).slice(0, 3)
-      });
-    }
+  const selectedExperienceCompanies = new Set(tailoredExperience.map(entry => entry.company));
+  for (const profileEntry of (profile.experience || [])) {
+    if (tailoredExperience.length >= 3) break;
+    if (selectedExperienceCompanies.has(profileEntry.company)) continue;
+    tailoredExperience.push({
+      title: profileEntry.title,
+      company: profileEntry.company,
+      location: profileEntry.location,
+      start_date: profileEntry.start_date,
+      end_date: profileEntry.end_date,
+      bullets: (profileEntry.bullets || profileEntry.bullets_en || []).slice(0, 2)
+    });
   }
 
   const tailoredProjects = [];
@@ -415,17 +416,18 @@ function sanitizeTailoredResult(data, job, profile) {
     });
   }
 
-  if (tailoredProjects.length === 0) {
-    for (const profileProject of (profile.projects || []).slice(0, 2)) {
-      tailoredProjects.push({
-        name: profileProject.name,
-        tech_stack: profileProject.tech_stack || [],
-        date: profileProject.date,
-        description: isFrench
-          ? (profileProject.description || profileProject.description_en || '')
-          : (profileProject.description_en || profileProject.description || '')
+  const selectedProjectNames = new Set(tailoredProjects.map(project => project.name));
+  for (const profileProject of (profile.projects || [])) {
+    if (tailoredProjects.length >= 2) break;
+    if (selectedProjectNames.has(profileProject.name)) continue;
+    tailoredProjects.push({
+      name: profileProject.name,
+      tech_stack: profileProject.tech_stack || [],
+      date: profileProject.date,
+      description: isFrench
+        ? (profileProject.description || profileProject.description_en || '')
+        : (profileProject.description_en || profileProject.description || '')
     });
-    }
   }
 
   const coverLetter = aiData.cover_letter && typeof aiData.cover_letter === 'object'
