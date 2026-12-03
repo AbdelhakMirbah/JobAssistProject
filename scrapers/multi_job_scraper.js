@@ -289,8 +289,177 @@ async function callAi(prompt) {
 }
 
 /**
- * Scores job fit and tailors CV + Cover Letter with AI (Gemini or Ollama).
+ * Normalizes model/profile text and prevents whitespace-based inconsistencies.
  */
+function normaliseText(value = '') {
+  return String(value).normalize('NFKC').replace(/\s+/g, ' ').trim();
+}
+
+function clampFitScore(value) {
+  const score = Number(value);
+  return Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : 0;
+}
+
+function findProfileEntry(aiEntry, entries = []) {
+  const aiCompany = normaliseText(aiEntry?.company).toLowerCase();
+  const aiTitle = normaliseText(aiEntry?.title).toLowerCase();
+  return entries.find(entry => {
+    const company = normaliseText(entry.company).toLowerCase();
+    const title = normaliseText(entry.title).toLowerCase();
+    return (aiCompany && company.includes(aiCompany.split(' ')[0])) ||
+      (aiTitle && title.includes(aiTitle.split(' ')[0]));
+  });
+}
+
+function findProfileProject(aiProject, projects = []) {
+  const aiName = normaliseText(aiProject?.name).toLowerCase();
+  return projects.find(project => {
+    const name = normaliseText(project.name).toLowerCase();
+    return aiName && (name.includes(aiName.split(' ')[0]) || aiName.includes(name.split(' ')[0]));
+  });
+}
+
+function sanitizeTailoredResult(data, job, profile) {
+  const aiData = data && typeof data === 'object' ? data : {};
+  const isFrench = /\b(nous recherchons|rejoindre|votre profil|expérience|poste|missions|compétences)\b/i.test(job.job_description || '');
+
+  const profileEvidence = [];
+  for (const items of Object.values(profile.skills || {})) {
+    if (Array.isArray(items)) profileEvidence.push(...items);
+  }
+  for (const experience of profile.experience || []) {
+    profileEvidence.push(experience.title, experience.company);
+    profileEvidence.push(...(experience.bullets || []));
+  }
+  for (const project of profile.projects || []) {
+    profileEvidence.push(project.name);
+    profileEvidence.push(...(project.tech_stack || []));
+  }
+
+  const evidenceText = normaliseText(profileEvidence.join(' ').toLowerCase());
+  const matchedKeywords = [];
+  const missingKeywords = [];
+  const jobText = normaliseText(job.job_description).toLowerCase();
+  const keywordCandidates = [
+    'Python', 'SQL', 'Docker', 'Kubernetes', 'Apache Kafka', 'Spring Boot', 'Flask',
+    'REST API', 'PostgreSQL', 'MySQL', 'Oracle', 'Power BI', 'Git', 'CI/CD', 'Agile',
+    'Scrum', 'Java', 'JavaScript', 'TypeScript', 'React', 'ETL', 'Pentaho',
+    'Data Warehouse', 'Cloud', 'Firebase', 'Docker', 'Linux', 'TensorFlow', 'ONNX'
+  ];
+
+  for (const keyword of keywordCandidates) {
+    if (!jobText.includes(keyword.toLowerCase())) continue;
+    if (evidenceText.includes(keyword.toLowerCase())) matchedKeywords.push(keyword);
+    else missingKeywords.push(keyword);
+  }
+
+  const topMatched = matchedKeywords.slice(0, 8);
+  const topMissing = missingKeywords.slice(0, 6);
+
+  let summary = normaliseText(aiData.tailored_summary);
+  summary = summary
+    .replace(/\bI have\b/gi, 'The candidate has')
+    .replace(/\bI am\b/gi, 'The candidate is')
+    .replace(/\bI would\b/gi, 'The candidate would');
+
+  if (summary.split(/[.!?]+/).filter(Boolean).length < 3) {
+    if (isFrench) {
+      summary = `${normaliseText(profile.personal?.full_name || 'Le candidat')} possède une formation en ingénierie informatique et des compétences pertinentes pour le poste de ${job.job_title}. ` +
+        `L'expérience et les projets sont étayés par des technologies telles que ${topMatched.slice(0, 5).join(', ') || 'les outils mentionnés dans le profil'}. ` +
+        `Cette candidature met en évidence les acquis vérifiés du candidat tout en identifiant clairement les compétences nécessitant un développement.`;
+    } else {
+      summary = `${normaliseText(profile.personal?.full_name || 'The candidate')} is an engineering professional aligned with the ${job.job_title} role. ` +
+        `Verified experience and projects demonstrate strengths in ${topMatched.slice(0, 5).join(', ') || 'the profile technologies'}. ` +
+        `The profile provides relevant, evidence-based value while remaining honest about skills that require further experience.`;
+    }
+  }
+
+  const tailoredExperience = [];
+  for (const aiEntry of Array.isArray(aiData.tailored_experience) ? aiData.tailored_experience.slice(0, 3) : []) {
+    const profileEntry = findProfileEntry(aiEntry, profile.experience || []);
+    if (!profileEntry) continue;
+    tailoredExperience.push({
+      title: profileEntry.title,
+      company: profileEntry.company,
+      location: profileEntry.location,
+      start_date: profileEntry.start_date,
+      end_date: profileEntry.end_date,
+      bullets: (profileEntry.bullets || profileEntry.bullets_en || []).slice(0, 3)
+    });
+  }
+
+  if (tailoredExperience.length === 0) {
+    for (const profileEntry of (profile.experience || []).slice(0, 3)) {
+      tailoredExperience.push({
+        title: profileEntry.title,
+        company: profileEntry.company,
+        location: profileEntry.location,
+        start_date: profileEntry.start_date,
+        end_date: profileEntry.end_date,
+        bullets: (profileEntry.bullets || profileEntry.bullets_en || []).slice(0, 3)
+      });
+    }
+  }
+
+  const tailoredProjects = [];
+  for (const aiProject of Array.isArray(aiData.tailored_projects) ? aiData.tailored_projects.slice(0, 2) : []) {
+    const profileProject = findProfileProject(aiProject, profile.projects || []);
+    if (!profileProject) continue;
+    tailoredProjects.push({
+      name: profileProject.name,
+      tech_stack: profileProject.tech_stack || [],
+      date: profileProject.date,
+      description: isFrench
+        ? (profileProject.description || profileProject.description_en || '')
+        : (profileProject.description_en || profileProject.description || '')
+    });
+  }
+
+  if (tailoredProjects.length === 0) {
+    for (const profileProject of (profile.projects || []).slice(0, 2)) {
+      tailoredProjects.push({
+        name: profileProject.name,
+        tech_stack: profileProject.tech_stack || [],
+        date: profileProject.date,
+        description: isFrench
+          ? (profileProject.description || profileProject.description_en || '')
+          : (profileProject.description_en || profileProject.description || '')
+    });
+    }
+  }
+
+  const coverLetter = aiData.cover_letter && typeof aiData.cover_letter === 'object'
+    ? aiData.cover_letter
+    : {};
+  const paragraphs = Array.isArray(coverLetter.paragraphs)
+    ? coverLetter.paragraphs.filter(Boolean).slice(0, 3)
+    : [];
+
+  return {
+    ...aiData,
+    fit_score: clampFitScore(aiData.fit_score),
+    matched_keywords: topMatched,
+    missing_keywords: topMissing,
+    target_headline: normaliseText(job.job_title).slice(0, 80),
+    tailored_summary: summary,
+    tailored_experience: tailoredExperience,
+    tailored_projects: tailoredProjects,
+    cover_letter: {
+      salutation: coverLetter.salutation || (isFrench ? 'Madame, Monsieur,' : 'Dear Hiring Manager,'),
+      paragraphs: paragraphs.length === 3 ? paragraphs : (isFrench
+        ? [`Je souhaite proposer ma candidature au poste de ${job.job_title} au sein de ${job.company_name}.`,
+           'Mon parcours confirme une bonne maîtrise des compétences techniques pertinentes pour ce poste.',
+           'Je reste disponible pour échanger sur ma contribution à vos projets.']
+        : [`I am interested in the ${job.job_title} position at ${job.company_name}.`,
+           'My profile demonstrates relevant technical skills and project experience for this role.',
+           'I would welcome the opportunity to discuss how I can contribute to your team.']),
+      complimentary_close: coverLetter.complimentary_close || (isFrench
+        ? "Je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées."
+        : 'Sincerely,')
+    }
+  };
+}
+
 export async function tailorJob(job, profile) {
   console.log(`\n🤖 [AI:${AI_PROVIDER}] Analyzing "${job.job_title}" @ "${job.company_name}"...`);
 
@@ -386,7 +555,8 @@ REQUIRED JSON SCHEMA:
   }
 }`;
 
-  return await retryAsync(() => callAi(prompt), { attempts: 3, baseDelayMs: 1000 });
+  const rawData = await retryAsync(() => callAi(prompt), { attempts: 3, baseDelayMs: 1000 });
+  return sanitizeTailoredResult(rawData, job, profile);
 }
 
 /**
