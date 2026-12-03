@@ -302,18 +302,46 @@ export async function tailorJob(job, profile) {
     descLower.includes('expérience') ||
     descLower.includes('poste');
 
-  const prompt = `You are an elite ATS recruitment expert and CV writing specialist.
+  const prompt = `ROLE: You are a senior Talent Acquisition Specialist and executive CV strategist specializing in ATS optimization for Software Engineering and Data Engineering roles.
 
-Evaluate this job posting against the candidate's real profile (Abdelhak Mirbah — Junior Software / Data Engineer).
+MISSION:
+Create the strongest truthful application package for this exact vacancy. Treat the job description as the primary specification and the candidate profile as the only source of facts.
 
-RULES (strictly follow all):
-1. fit_score: 0-100 based ONLY on candidate's real skills. Be honest, don't inflate.
-2. tailored_summary: 2-3 tight, punchy sentences. No buzzwords. Match the role language.
-3. tailored_experience: Pick the MOST RELEVANT experiences (max 3) with 2-3 crisp, impact-focused bullets each.
-   - Each entry MUST include: "title", "company", "location", "start_date", "end_date", "bullets" array.
-4. tailored_projects: Pick the MOST RELEVANT projects (max 2) with: "name", "tech_stack" array, "date", "description" string.
-5. cover_letter: Write in ${isFrench ? 'FRENCH' : 'ENGLISH'} (match the job language). Exactly 3 natural paragraphs. No templates, sound human.
-6. Return ONLY valid JSON matching the schema. No extra text.
+STRICT TRUTH RULES:
+1. NEVER invent employers, degrees, dates, certifications, responsibilities, products, metrics, team sizes, percentages, rankings, promotions, or achievements.
+2. ONLY use information explicitly present in the candidate profile. You may rephrase and combine facts, but not add unsupported claims.
+3. When a requirement is missing or weak, state it honestly in missing_keywords. Do not disguise it as experience.
+4. Do not repeat identical bullets or generic buzzwords. Prefer specific technologies, actions, and verified outcomes.
+5. Never include first-person phrases such as "I have" in CV fields; keep the CV concise and professional.
+
+JOB-ANALYSIS RULES:
+1. Extract and prioritize exact hard-skill keywords, tools, qualifications, certifications, methodologies, seniority signals, and domain terminology from the job description.
+2. Analyze the posting for explicit requirements versus preferred or nice-to-have requirements.
+3. Use exact job wording in the target headline and summary when it is supported by the profile.
+4. Matched skills must be real and evidenced by the profile. Missing skills must be accurate.
+5. Fit-score rubric: 90-100 exceptional direct match, 75-89 strong match, 60-74 partial match, 40-59 limited match, 0-39 weak match. Base the score only on real evidence.
+
+ATS CV RULES:
+1. target_headline: one compact professional headline containing the role title or closest truthful specialization, ideally 4-8 words.
+2. tailored_summary: exactly 3 concise, achievement-oriented sentences. Sentence 1 identifies the candidate and role fit, sentence 2 connects the strongest evidence to the vacancy, and sentence 3 states the most relevant value or direction.
+3. tailored_experience: maximum 3 entries. Select only experiences most relevant to the posting. Each entry contains title, company, location, start_date, end_date, and 2-3 crisp bullets.
+4. Bullets must start with strong action verbs, emphasize candidate evidence and technologies, and include measurable impact only if it exists in the profile.
+5. tailored_projects: maximum 2 entries. Select projects that directly prove required skills. Include name, tech_stack, date, and one concrete result-oriented description.
+6. Match the posting language: ${isFrench ? 'write French CV and cover-letter content' : 'write English CV and cover-letter content'} unless the profile contains a clearly better equivalent.
+
+COVER LETTER RULES:
+1. Write exactly 3 natural paragraphs in ${isFrench ? 'FRENCH' : 'ENGLISH'}, no clichés, no generic template language, and no unsupported motivation claims.
+2. Paragraph 1: specific connection between the vacancy and the candidate's strongest relevant experience.
+3. Paragraph 2: 2-3 verified skills or achievements that address the employer's needs.
+4. Paragraph 3: concise, confident interest in discussing the role and contribution to the team.
+5. Provide a natural salutation and complementary close.
+
+QUALITY CHECK BEFORE RETURNING:
+- The headline, summary, experience, projects, and letter align with the job description.
+- No unsupported claim or fabricated technology appears.
+- Matched keywords are evidenced in the profile.
+- Missing keywords are genuinely absent or not clearly evidenced.
+- Output contains valid JSON only, with no markdown, comments, code fences, or extra text.
 
 JOB POSTING:
 Title: ${job.job_title}
@@ -328,37 +356,33 @@ ${JSON.stringify(profile, null, 2)}
 REQUIRED JSON SCHEMA:
 {
   "fit_score": 75,
-  "match_summary": "Two honest sentences on why this is/isn't a good match.",
-  "matched_keywords": ["Python", "SQL", "Docker"],
-  "missing_keywords": ["Kubernetes"],
-  "target_headline": "Junior Data Engineer | Software Engineer",
-  "tailored_summary": "2-3 sentence punchy professional summary for this exact role.",
+  "match_summary": "Two honest sentences explaining the strongest evidence and the main gaps.",
+  "matched_keywords": ["Exact evidenced keyword 1", "Exact evidenced keyword 2"],
+  "missing_keywords": ["Verified missing requirement 1", "Verified missing requirement 2"],
+  "target_headline": "Truthful role-specific headline",
+  "tailored_summary": "Three concise sentences aligned to the vacancy and grounded in the profile.",
   "tailored_experience": [
     {
-      "title": "Exact role title (keep original, no slash splitting)",
-      "company": "Company Name",
-      "location": "City, Country",
-      "start_date": "Mars 2026",
-      "end_date": "Sept. 2026",
-      "bullets": ["Measurable achievement with specific tech used."]
+      "title": "Exact profile role title",
+      "company": "Exact profile company",
+      "location": "Exact or equivalent profile location",
+      "start_date": "Exact profile date",
+      "end_date": "Exact profile date",
+      "bullets": ["ATS-aligned action bullet backed by profile evidence."]
     }
   ],
   "tailored_projects": [
     {
-      "name": "Project Name",
-      "tech_stack": ["Tech1", "Tech2"],
-      "date": "Dec. 2025",
-      "description": "One sentence describing the project and its impact."
+      "name": "Exact profile project name",
+      "tech_stack": ["Profile technology 1", "Profile technology 2"],
+      "date": "Exact profile date",
+      "description": "One concise result-oriented description grounded in the profile."
     }
   ],
   "cover_letter": {
     "salutation": "Madame, Monsieur,",
-    "paragraphs": [
-      "Paragraph 1: Why this company and role specifically.",
-      "Paragraph 2: Key achievements directly relevant to their needs.",
-      "Paragraph 3: Eagerness to contribute and meet to discuss."
-    ],
-    "complimentary_close": "Je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées."
+    "paragraphs": ["Paragraph 1", "Paragraph 2", "Paragraph 3"],
+    "complimentary_close": "Appropriate professional closing"
   }
 }`;
 
