@@ -2,8 +2,11 @@
 
 An intelligent, ATS-compliant job automation pipeline running locally on macOS. It scrapes multiple job boards (**JobSpy/Indeed**, **Arbeitnow**, **Rekrute**, **Emploi.ma**, **Bayt**, and **LinkedIn via Agent Reach**), scores and tailors your CV bullet points and French/English cover letter (`lettre de motivation`) using **Ollama (`mistral`)** or **Google Gemini (`gemini-3.5-flash`)**, compiles 1-page A4 PDFs with **Puppeteer**, stores history in **SQLite + Firebase Realtime DB**, and sends push alerts with PDF attachments to **Telegram**.
 
-> 📖 **Commands & daily usage:** See [**RUNBOOK.md**](RUNBOOK.md).  
+> 📖 **Commands & daily usage:** See [**RUNBOOK.md**](RUNBOOK.md).
+
 > 🏗️ **Architecture, sequence/ER diagrams, API specs & screenshots:** See [**docs/DOCUMENTATION.md**](docs/DOCUMENTATION.md).
+
+> 📚 **Complete engineering guide, history, risks, setup, and roadmap:** See [**docs/PROJECT_COMPLETE_GUIDE.md**](docs/PROJECT_COMPLETE_GUIDE.md).
 
 ---
 
