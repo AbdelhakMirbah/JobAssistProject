@@ -239,3 +239,24 @@ export function renderCoverLetterHtml(profile, tailoredData = {}) {
     .replace(/{{COVER_LETTER_PARAGRAPHS}}/g,  paragraphsHtml)
     .replace(/{{COMPLIMENTARY_CLOSE}}/g,      esc(tailoredData.complimentary_close || 'Je vous prie d\'agréer, Madame, Monsieur, l\'expression de mes salutations distinguées.'));
 }
+
+// ─── Page Fitting ──────────────────────────────────────────────────────────────
+
+/**
+ * Adjusts the CV page to fit within A4 dimensions for printing.
+ *
+ * @param {Object} page - The page object from Puppeteer.
+ */
+export async function fitCvPageToA4(page) {
+  await page.emulateMediaType('print');
+  await page.setViewport({ width: 794, height: 1123, deviceScaleFactor: 1 });
+
+  await page.evaluate(() => {
+    const targetHeight = 1060;
+    const currentHeight = document.body.scrollHeight;
+    const zoom = getComputedStyle(document.documentElement).zoom;
+    const currentZoom = Number.parseFloat(zoom) || 1;
+    const nextZoom = Math.min(1.25, Math.max(0.65, currentZoom * (targetHeight / currentHeight)));
+    document.documentElement.style.zoom = String(nextZoom);
+  });
+}

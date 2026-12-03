@@ -3,7 +3,7 @@ import path from 'path';
 import dotenv from 'dotenv';
 import puppeteer from 'puppeteer';
 import { scrapeJobs } from 'ts-jobspy';
-import { renderCvHtml, renderCoverLetterHtml } from '../scripts/render_html.js';
+import { renderCvHtml, renderCoverLetterHtml, fitCvPageToA4 } from '../scripts/render_html.js';
 import { fetchAllMoroccanBoardJobs } from './moroccan_scrapers.js';
 import { initDB, isProcessed, markProcessed } from '../src/jobCache.js';
 import { extractJSON, validateAiResponse } from '../src/aiUtils.js';
@@ -396,6 +396,7 @@ export async function renderPdfs(profile, aiData, job, browser) {
   try {
     pageCv = await browser.newPage();
     await pageCv.setContent(cvHtml, { waitUntil: 'domcontentloaded' });
+    await fitCvPageToA4(pageCv);
     await pageCv.pdf({
       path: cvPdfPath,
       format: 'A4',

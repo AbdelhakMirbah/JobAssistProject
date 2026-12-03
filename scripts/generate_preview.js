@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { renderCvHtml, renderCoverLetterHtml } from './render_html.js';
+import { renderCvHtml, renderCoverLetterHtml, fitCvPageToA4 } from './render_html.js';
 
 export async function generatePreview() {
   const profilePath = path.resolve(process.cwd(), 'data/master_profile.json');
@@ -48,6 +48,7 @@ export async function generatePreview() {
     // 1. CV PDF
     const pageCv = await browser.newPage();
     await pageCv.setContent(cvHtml, { waitUntil: 'networkidle0' });
+    await fitCvPageToA4(pageCv);
     const cvPdfPath = path.join(outputDir, 'preview_cv.pdf');
     await pageCv.pdf({
       path: cvPdfPath,
